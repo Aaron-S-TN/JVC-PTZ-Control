@@ -151,6 +151,9 @@ struct Joystick: View {
         .onChange(of: offset) { offset in
             onMove(Double(offset.width / travel), Double(-offset.height / travel))
         }
+        // The camera's menu can be opened on the RM-LP5G while the joystick is held here. The menu
+        // arrows then replace the joystick before it springs back, so send the stop from here.
+        .onDisappear { onMove(0, 0) }
         .accessibilityElement()
         .accessibilityLabel("Joystick")
         .accessibilityHint("Drag to pan and tilt, or use the arrow keys")
