@@ -1,22 +1,49 @@
 import SwiftUI
 import AppKit
+import Combine
 
 let mainWindowTitle = "JVC-PTZ-Control"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ControllerStore()
     private var keyboard: KeyboardControl?
+    private var advancedViewChange: AnyCancellable?
+    private static let sizeKey = "advancedViewSize"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         keyboard = KeyboardControl(store: store)
-        // The advanced view makes the window grow downward, so move it up if that hides the controls.
-        NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: nil, queue: .main) { note in
-            guard let window = note.object as? NSWindow, window.title == mainWindowTitle,
-                  !window.inLiveResize, !window.styleMask.contains(.fullScreen),
-                  let area = window.screen?.visibleFrame, window.frame.minY < area.minY else { return }
-            window.setFrameOrigin(NSPoint(x: window.frame.minX, y: min(area.minY, area.maxY - window.frame.height)))
+        advancedViewChange = store.$advancedView.sink { [weak self] on in
+            if on { DispatchQueue.main.async { self?.placeAdvancedView() } }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self = self, self.store.advancedView, let window = note.object as? NSWindow,
+                  window.title == mainWindowTitle, !window.styleMask.contains(.fullScreen) else { return }
+            UserDefaults.standard.set(NSStringFromSize(window.frame.size), forKey: AppDelegate.sizeKey)
         }
         store.start()
+    }
+
+    /// Gives the window the size that the person last chose for the advanced view, all of it on the screen.
+    private func placeAdvancedView() {
+        guard store.advancedView else { return }
+        // SwiftUI lets the window grow only once it has drawn the advanced view, so wait for that.
+        guard let window = NSApp.windows.first(where: { $0.title == mainWindowTitle }),
+              window.contentMaxSize.height > window.contentMinSize.height else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in self?.placeAdvancedView() }
+            return
+        }
+        guard !window.styleMask.contains(.fullScreen), let area = window.screen?.visibleFrame else { return }
+        let saved = UserDefaults.standard.string(forKey: AppDelegate.sizeKey).map(NSSizeFromString)
+        let wanted = saved ?? NSSize(width: 990, height: 920)
+        let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
+        var frame = window.frame
+        let top = frame.maxY
+        frame.size.width = max(min(wanted.width, area.width), smallest.width)
+        frame.size.height = max(min(wanted.height, area.height), smallest.height)
+        // Keep the top edge where it is, unless that puts part of the window off the screen.
+        frame.origin.x = max(min(frame.minX, area.maxX - frame.width), area.minX)
+        frame.origin.y = min(max(top - frame.height, area.minY), area.maxY - frame.height)
+        window.setFrame(frame, display: true)
     }
 
     /// Never leave a camera moving when the person switches to another app.

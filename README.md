@@ -22,7 +22,7 @@ Click **MOUSE CONTROL**, above the joystick, or press M. The camera then follows
 
 ## Advanced view
 
-Click **ADVANCED VIEW**, under the speed slider, to show live video above the controls. The selected camera has the large picture, and your other cameras have small ones beside it. Click a small picture to select that camera. Click **ADVANCED VIEW** again to go back to the controls alone. In the advanced view you can resize the window to make the pictures bigger.
+Click **ADVANCED VIEW**, under the speed slider, to show live video above the controls. The selected camera has the large picture, and your other cameras have small ones beside it. Click a small picture to select that camera. Click **ADVANCED VIEW** again to go back to the controls alone. In the advanced view you can resize the window to make the pictures bigger, and the app remembers the size.
 
 The video is NDI, so this needs [NDI Tools](https://ndi.video/tools/) on the Mac, and NDI turned on in the camera. The app finds each camera's video by the IP address in Camera Setup. If it shows the wrong picture or none, choose the source yourself under **NDI Video** in Camera Setup. A picture that stops arriving for 2 seconds is hidden, so you don't mistake a frozen picture for a live one.
 
