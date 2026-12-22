@@ -91,9 +91,11 @@ final class NDILibrary {
     func sources(_ finder: Instance) -> [VideoSource] {
         var count: UInt32 = 0
         guard let list = finderSources(finder, &count) else { return [] }
+        // The library lists a camera twice if it was asked directly and also announced itself.
+        var names: Set<String> = []
         return (0..<Int(count)).compactMap { index in
-            guard let name = list[index].name else { return nil }
-            return VideoSource(name: String(cString: name), address: list[index].address.map { String(cString: $0) } ?? "")
+            guard let name = list[index].name.map({ String(cString: $0) }), names.insert(name).inserted else { return nil }
+            return VideoSource(name: name, address: list[index].address.map { String(cString: $0) } ?? "")
         }
     }
 

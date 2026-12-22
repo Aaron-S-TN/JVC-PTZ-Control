@@ -9,6 +9,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         keyboard = KeyboardControl(store: store)
+        // The advanced view makes the window grow downward, so move it up if that hides the controls.
+        NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: nil, queue: .main) { note in
+            guard let window = note.object as? NSWindow, window.title == mainWindowTitle,
+                  !window.inLiveResize, !window.styleMask.contains(.fullScreen),
+                  let area = window.screen?.visibleFrame, window.frame.minY < area.minY else { return }
+            window.setFrameOrigin(NSPoint(x: window.frame.minX, y: min(area.minY, area.maxY - window.frame.height)))
+        }
         store.start()
     }
 

@@ -141,8 +141,9 @@ final class VideoFeed {
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
 
-        // NDI uses the older color standard for standard-definition pictures only.
-        let isHD = width > 720 || height > 576
+        // NDI uses the older color standard for standard-definition pictures only. The small pictures
+        // keep the colors of the HD ones that they're made from.
+        let isHD = !fullQuality || width > 720 || height > 576
         CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey,
                               isHD ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4,
                               .shouldPropagate)

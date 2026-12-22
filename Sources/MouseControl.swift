@@ -27,7 +27,14 @@ final class MouseControl {
 
     func start() {
         guard monitor == nil else { return }
-        NSApp.keyWindow?.acceptsMouseMovedEvents = true
+        if let window = NSApp.keyWindow {
+            window.acceptsMouseMovedEvents = true
+            // The click that ends this lands wherever the pointer is, so make sure that's not another app.
+            if NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) != window.windowNumber {
+                let screenHeight = CGDisplayBounds(CGMainDisplayID()).height
+                CGWarpMouseCursorPosition(CGPoint(x: window.frame.midX, y: screenHeight - window.frame.midY))
+            }
+        }
         CGAssociateMouseAndMouseCursorPosition(0)
         NSCursor.hide()
 

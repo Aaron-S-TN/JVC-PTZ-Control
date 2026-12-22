@@ -39,7 +39,7 @@ struct VideoWall: View {
             }
             .frame(width: area.size.width, height: area.size.height)
         }
-        .frame(minWidth: 942, maxWidth: .infinity, minHeight: 262, idealHeight: columns == 2 ? 262 : 350, maxHeight: .infinity)
+        .frame(minWidth: 942, maxWidth: .infinity, minHeight: 216, idealHeight: columns == 2 ? 262 : 350, maxHeight: .infinity)
     }
 
     /// The tallest main picture that still leaves room for the small ones beside it.
