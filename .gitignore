@@ -1,0 +1,7 @@
+# Build output
+build/
+JVC-PTZ-Control.app/
+
+# macOS and Python clutter
+.DS_Store
+__pycache__/
