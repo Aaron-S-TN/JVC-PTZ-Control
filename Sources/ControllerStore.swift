@@ -29,7 +29,13 @@ final class ControllerStore: ObservableObject {
     @Published private(set) var notice: String?
     /// True after RESET, while the next preset key clears instead of recalling.
     @Published private(set) var clearing = false
-    @Published var showingSetup = false
+    /// True while the camera follows the mouse.
+    @Published private(set) var mouseControlOn = false
+    /// True while the cameras' live video is showing above the controls.
+    @Published private(set) var advancedView: Bool
+    @Published var showingSetup = false { didSet { updateVideo() } }
+
+    let video = VideoStore()
 
     private let defaults: UserDefaults?
     private var links: [CameraLink?] = Array(repeating: nil, count: channelCount)
@@ -46,6 +52,9 @@ final class ControllerStore: ObservableObject {
     private var clearingTimer: DispatchWorkItem?
     private var pollTimer: DispatchSourceTimer?
     private var pollCount = 0
+    private lazy var mouse = MouseControl(
+        onMove: { [weak self] x, y in self?.joystick(x: x, y: y) },
+        onEnd: { [weak self] in self?.endMouseControl() })
 
     /// Pass nil for `defaults` to keep nothing between launches (used by the tests).
     init(defaults: UserDefaults? = .standard) {
@@ -63,6 +72,7 @@ final class ControllerStore: ObservableObject {
         tenPresets = defaults?.bool(forKey: "tenPresets") ?? false
         let hasFirstPreset = defaults?.object(forKey: "firstPreset") != nil
         firstPreset = hasFirstPreset ? min(max(defaults?.integer(forKey: "firstPreset") ?? 1, 0), 1) : 1
+        advancedView = defaults?.bool(forKey: "advancedView") ?? false
     }
 
     var channel: ChannelConfig { channels[selected] }
@@ -80,6 +90,7 @@ final class ControllerStore: ObservableObject {
         timer.setEventHandler { [weak self] in self?.poll() }
         timer.resume()
         pollTimer = timer
+        updateVideo()
     }
 
     func apply(channels newChannels: [ChannelConfig], tenPresets: Bool, firstPreset: Int) {
@@ -95,6 +106,7 @@ final class ControllerStore: ObservableObject {
         defaults?.set(tenPresets, forKey: "tenPresets")
         defaults?.set(firstPreset, forKey: "firstPreset")
         for index in channels.indices where channels[index] != old[index] { connect(index) }
+        updateVideo()
     }
 
     private func connect(_ index: Int) {
@@ -107,6 +119,7 @@ final class ControllerStore: ObservableObject {
         links[index] = link
         link.onStatus = { [weak self, weak link] status in
             guard let self = self, self.links[index] === link else { return }
+            if status != .connected && index == self.selected { self.releaseControls() }
             self.update(index) { camera in
                 // Forget old readings, since the camera may come back with others.
                 if status != .connected { camera = CameraState() }
@@ -132,7 +145,20 @@ final class ControllerStore: ObservableObject {
         recentChanges = [:]
         selected = index
         defaults?.set(index, forKey: "selected")
+        updateVideo()
         refresh(index)
+    }
+
+    func setAdvancedView(_ on: Bool) {
+        advancedView = on
+        defaults?.set(on, forKey: "advancedView")
+        updateVideo()
+    }
+
+    /// Camera Setup lists the NDI sources too, so look for them there even in the basic view.
+    private func updateVideo() {
+        video.update(channels: channels, selected: selected,
+                     searching: advancedView || showingSetup, showing: advancedView)
     }
 
     func setSpeed(_ value: Int) {
@@ -205,6 +231,25 @@ final class ControllerStore: ObservableObject {
         blocked.formUnion(active)
         active = []
         link?.stopAll()
+        endMouseControl()
+    }
+
+    // MARK: Mouse control
+
+    func toggleMouseControl() {
+        guard !mouseControlOn else {
+            endMouseControl()
+            return
+        }
+        guard isConnected, !camera.menuOpen else { return }
+        mouseControlOn = true
+        mouse.start()
+    }
+
+    private func endMouseControl() {
+        guard mouseControlOn else { return }
+        mouseControlOn = false
+        mouse.stop()
     }
 
     func goHome() {
@@ -408,7 +453,12 @@ final class ControllerStore: ObservableObject {
         refreshing[index] = true
         refreshAgain[index] = false
         ask(index, link, Visca.askFocusMode, key: "autoFocus") { $0.autoFocus = $1 == 2 }
-        ask(index, link, Visca.askMenu, key: "menu") { $0.menuOpen = $1 == 2 }
+        ask(index, link, Visca.askMenu, key: "menu") { [weak self] camera, answer in
+            // If someone opened the menu elsewhere, stop: a control still held here can no longer
+            // move the camera, so it couldn't stop it either.
+            if answer == 2 && !camera.menuOpen && index == self?.selected { self?.releaseControls() }
+            camera.menuOpen = answer == 2
+        }
         ask(index, link, Visca.askZoom, key: "zoom") { $0.zoom = $1 }
         ask(index, link, Visca.askWhiteBalance, key: "whiteBalance") {
             $0.whiteBalance = WhiteBalanceMode(rawValue: UInt8(clamping: $1))

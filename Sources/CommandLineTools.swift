@@ -1,8 +1,9 @@
 import Foundation
 
-/// Two modes that run without the window, from Terminal:
+/// Three modes that run without the window, from Terminal:
 ///   --check <camera IP> [port] [tcp|udp|viscaOverIP]   reads a camera's settings and changes nothing
 ///   --drive <port> [tcp|udp|viscaOverIP]               uses every control on the pretend camera on this Mac
+///   --video [camera IP...]                             lists NDI sources, and receives each one for a few seconds
 enum CommandLineTools {
     static func run(_ arguments: [String]) -> Int32 {
         setvbuf(stdout, nil, _IOLBF, 0)
@@ -11,6 +12,9 @@ enum CommandLineTools {
         }
         if let index = arguments.firstIndex(of: "--drive") {
             return drive(Array(arguments[(index + 1)...]))
+        }
+        if let index = arguments.firstIndex(of: "--video") {
+            return video(Array(arguments[(index + 1)...]))
         }
         return 2
     }
@@ -64,6 +68,32 @@ enum CommandLineTools {
         print("connected: \(config.host) port \(config.port) (\(config.transport.title))")
         describe(store)
         return 0
+    }
+
+    private static func video(_ arguments: [String]) -> Int32 {
+        guard let library = NDILibrary.shared else {
+            print("No NDI library on this Mac. Install NDI Tools from https://ndi.video/tools/.")
+            return 1
+        }
+        print("library: \(library.path)")
+        guard let finder = library.makeFinder(addresses: arguments.filter(ChannelConfig.isValidHost)) else { return 1 }
+        wait(6)
+        let sources = library.sources(finder)
+        print("sources: \(sources.count)")
+        for source in sources {
+            print("source: \(source.name) at \(source.address)")
+            for fullQuality in [false, true] {
+                let feed = VideoFeed(source: source, fullQuality: fullQuality, library: library)
+                feed.start()
+                wait(4)
+                let (frames, size) = feed.progress
+                feed.stop()
+                wait(0.5)
+                print("    \(fullQuality ? "full" : "small"): \(frames) pictures, \(Int(size.width))x\(Int(size.height))")
+            }
+        }
+        library.destroyFinder(finder)
+        return sources.isEmpty ? 1 : 0
     }
 
     /// Always uses this Mac's own address, so it can't move a real camera or change its presets.

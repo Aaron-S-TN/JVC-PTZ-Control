@@ -1,23 +1,28 @@
 import SwiftUI
 
 /// The panel, laid out like the RM-LP5G: knobs and zoom on the left, the screen, camera and
-/// preset keys in the middle, and the function keys and joystick on the right.
+/// preset keys in the middle, and the function keys and joystick on the right. The advanced
+/// view adds the cameras' live video above it.
 struct ControllerView: View {
     @EnvironmentObject private var store: ControllerStore
 
     var body: some View {
-        HStack(alignment: .top, spacing: 26) {
-            knobs
-            middle
-            right
+        VStack(spacing: 18) {
+            if store.advancedView { VideoWall() }
+            HStack(alignment: .top, spacing: 26) {
+                knobs
+                middle
+                right
+            }
+            .fixedSize()
         }
         .padding(24)
-        .fixedSize()
         .background(PanelColor.panel)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $store.showingSetup) {
             SetupView(channels: store.channels, tenPresets: store.tenPresets, firstPreset: store.firstPreset)
                 .environmentObject(store)
+                .environmentObject(store.video)
         }
     }
 
@@ -144,6 +149,9 @@ struct ControllerView: View {
                 .accessibilityLabel("Speed")
                 .help("Top speed for pan, tilt, zoom and focus")
             caption("PTZ / FOCUS SPEED: \(store.speed)")
+            Button("ADVANCED VIEW") { store.setAdvancedView(!store.advancedView) }
+                .buttonStyle(KeyStyle(lit: store.advancedView))
+                .help("Show live NDI video from each camera above the controls")
         }
         .frame(maxWidth: .infinity)
     }
@@ -188,6 +196,9 @@ struct ControllerView: View {
             if store.camera.menuOpen {
                 MenuPad()
             } else {
+                Button(store.mouseControlOn ? "CLICK TO STOP" : "MOUSE CONTROL") { store.toggleMouseControl() }
+                    .buttonStyle(KeyStyle(lit: store.mouseControlOn))
+                    .help("The camera follows the mouse until you click. Key: M")
                 Joystick { store.joystick(x: $0, y: $1) }
             }
         }
@@ -293,6 +304,9 @@ private struct ControllerScreen: View {
                 Spacer()
                 setupButton
             }
+        } else if store.mouseControlOn {
+            Text("The camera is following the mouse. Click to stop.")
+                .font(.system(size: 15, weight: .semibold))
         } else if let notice = store.notice {
             Text(notice).font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
         } else {

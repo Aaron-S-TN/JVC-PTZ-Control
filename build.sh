@@ -27,6 +27,7 @@ mkdir -p build "$STAGE/$APP/Contents/MacOS" "$STAGE/$APP/Contents/Resources"
 for ARCH in arm64 x86_64; do
     xcrun -sdk macosx swiftc -O -swift-version 5 \
         -target "${ARCH}-apple-macos${MIN_MACOS}" \
+        -import-objc-header Sources/NDITypes.h \
         -o "build/${EXE}-${ARCH}" Sources/*.swift
 done
 lipo -create -output "$STAGE/$APP/Contents/MacOS/$EXE" "build/${EXE}-arm64" "build/${EXE}-x86_64"

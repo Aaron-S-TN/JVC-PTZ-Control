@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Runs the built app's --drive mode, which uses every control, against a pretend camera
-over each kind of connection, and checks what the camera received.
+over each kind of connection, and checks what the camera received. Then checks that the
+app receives live video, if NDI Tools is installed.
 
     ./build.sh && python3 Tests/run_tests.py
 """
 import pathlib
+import re
 import subprocess
 import sys
 
 import fake_camera
+import fake_video
 
 APP = pathlib.Path(__file__).resolve().parent.parent / "JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl"
 
@@ -112,6 +115,40 @@ def check_nothing_there():
     return good
 
 
+def check_video():
+    """The app must find NDI sources and receive both sizes of picture from them."""
+    library = fake_video.load_library()
+    if library is None:
+        print("skipped: video (NDI Tools isn't installed)")
+        return True
+    names = ["JVC-PTZ-Control test 1", "JVC-PTZ-Control test 2"]
+    sources = [fake_video.FakeVideo(library, name, color) for name, color in zip(names, fake_video.COLORS)]
+    result = subprocess.run([APP, "--video"], capture_output=True, text=True, timeout=300)
+    for source in sources:
+        source.stop()
+
+    problems = []
+    for name in names:
+        # The app also lists any real sources on the network, so look only at this test's own.
+        found = re.search(rf"^source: .*\({re.escape(name)}\) at .*\n"
+                          r"    small: (\d+) pictures, (\d+)x(\d+)\n    full: (\d+) pictures, (\d+)x(\d+)$",
+                          result.stdout, re.MULTILINE)
+        if not found:
+            problems.append(f"'{name}' wasn't found")
+            continue
+        small, small_width, _, full, width, height = map(int, found.groups())
+        if min(small, full) < 60:
+            problems.append(f"'{name}': only {small} small and {full} full pictures in 4 seconds")
+        if (width, height) != (fake_video.WIDTH, fake_video.HEIGHT) or not 0 < small_width < width:
+            problems.append(f"'{name}': the pictures are the wrong size")
+    print(f"{'FAILED' if problems else 'passed'}: video")
+    for problem in problems:
+        print(f"    {problem}")
+    if problems:
+        print(result.stdout + result.stderr)
+    return not problems
+
+
 if __name__ == "__main__":
-    results = [check("tcp", 6001), check("udp", 6002), check("viscaOverIP", 6003), check_nothing_there()]
+    results = [check("tcp", 6001), check("udp", 6002), check("viscaOverIP", 6003), check_nothing_there(), check_video()]
     sys.exit(0 if all(results) else 1)

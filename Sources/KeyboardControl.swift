@@ -1,7 +1,8 @@
 import AppKit
 
 /// Lets the keyboard work the controls while the controller window is in front:
-/// arrows for the joystick, + and - for zoom, comma and period for focus, digits for presets.
+/// arrows for the joystick, + and - for zoom, comma and period for focus, digits for presets,
+/// and M for mouse control.
 final class KeyboardControl {
     private enum Key: UInt16 {
         case left = 123, right = 124, down = 125, up = 126
@@ -77,6 +78,10 @@ final class KeyboardControl {
             let preset = digit == 0 ? 10 : digit
             guard preset <= store.presetCount else { return false }
             if !event.isARepeat { store.pressPreset(preset) }
+            return true
+        }
+        if event.charactersIgnoringModifiers?.lowercased() == "m" {
+            if !event.isARepeat { store.toggleMouseControl() }
             return true
         }
         return false

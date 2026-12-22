@@ -3,6 +3,7 @@ import SwiftUI
 /// Where each CAM key gets its camera. Nothing changes until Save.
 struct SetupView: View {
     @EnvironmentObject private var store: ControllerStore
+    @EnvironmentObject private var video: VideoStore
     @Environment(\.dismiss) private var dismiss
     @State private var channels: [ChannelConfig]
     @State private var ports: [String]
@@ -32,11 +33,17 @@ struct SetupView: View {
                     Text("Connection")
                     Text("Port")
                     Text("VISCA Address")
+                    Text("NDI Video")
                 }
                 .font(.caption)
                 .foregroundColor(.secondary)
                 ForEach(channels.indices, id: \.self) { index in row(index) }
             }
+            Text(video.isAvailable
+                ? "NDI Video is the picture shown in the advanced view. Automatic uses the video from the camera's IP address."
+                : "To see live video in the advanced view, install NDI Tools on this Mac.")
+                .font(.caption)
+                .foregroundColor(.secondary)
 
             Divider()
             Picker("Preset keys:", selection: $tenPresets) {
@@ -63,7 +70,7 @@ struct SetupView: View {
             }
         }
         .padding(22)
-        .frame(width: 760)
+        .frame(width: 940)
     }
 
     private func row(_ index: Int) -> some View {
@@ -85,8 +92,22 @@ struct SetupView: View {
             }
             .labelsHidden()
             .frame(width: 60)
+            Picker("", selection: $channels[index].videoName) {
+                Text("Automatic").tag("")
+                ForEach(videoNames(index), id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 210)
+            .accessibilityLabel("CAM\(index + 1) NDI video")
         }
         .textFieldStyle(.roundedBorder)
+    }
+
+    /// Everything on the network now, and the current choice even if it's turned off.
+    private func videoNames(_ index: Int) -> [String] {
+        let current = channels[index].videoName
+        let found = video.sources.map(\.name)
+        return current.isEmpty || found.contains(current) ? found : [current] + found
     }
 
     /// Each kind of connection has its own usual port, so changing one changes the other.

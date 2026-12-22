@@ -32,8 +32,11 @@ struct ChannelConfig: Codable, Equatable {
     var transport = Transport.tcp
     var port = Transport.tcp.defaultPort
     var address = 1
+    /// The NDI source to show for this camera. Empty means the one at the camera's IP address.
+    var videoName = ""
 
     var isSetUp: Bool { !host.isEmpty }
+    var hasVideo: Bool { isSetUp || !videoName.isEmpty }
 
     static func isValidHost(_ text: String) -> Bool {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
@@ -41,5 +44,19 @@ struct ChannelConfig: Codable, Equatable {
             guard (1...3).contains(part.count), part.allSatisfy({ $0.isASCII && $0.isNumber }) else { return false }
             return Int(part)! <= 255
         }
+    }
+}
+
+extension ChannelConfig {
+    /// Settings saved by version 1.0 don't have every value, so use the usual one for any that's missing.
+    init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        name = try saved.decodeIfPresent(String.self, forKey: .name) ?? name
+        host = try saved.decodeIfPresent(String.self, forKey: .host) ?? host
+        transport = try saved.decodeIfPresent(Transport.self, forKey: .transport) ?? transport
+        port = try saved.decodeIfPresent(Int.self, forKey: .port) ?? port
+        address = try saved.decodeIfPresent(Int.self, forKey: .address) ?? address
+        videoName = try saved.decodeIfPresent(String.self, forKey: .videoName) ?? videoName
     }
 }

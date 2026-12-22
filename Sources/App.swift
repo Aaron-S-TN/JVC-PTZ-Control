@@ -35,6 +35,7 @@ struct PTZControlApp: App {
         Window(mainWindowTitle, id: "main") {
             ControllerView()
                 .environmentObject(delegate.store)
+                .environmentObject(delegate.store.video)
         }
         .windowResizability(.contentSize)
         .commands {
@@ -52,6 +53,18 @@ struct PTZControlApp: App {
                 Button("Go to Home Position") { delegate.store.goHome() }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
             }
+            CommandGroup(before: .toolbar) { AdvancedViewToggle(store: delegate.store) }
         }
+    }
+}
+
+/// In the View menu. It's a view of its own so that its checkmark keeps up.
+private struct AdvancedViewToggle: View {
+    @ObservedObject var store: ControllerStore
+
+    var body: some View {
+        Toggle("Advanced View", isOn: Binding(get: { store.advancedView }, set: { store.setAdvancedView($0) }))
+            .keyboardShortcut("v", modifiers: [.command, .shift])
+        Divider()
     }
 }

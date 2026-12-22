@@ -14,6 +14,18 @@ Your Mac needs an address on the same network as the cameras. If it doesn't have
 
 You don't need the camera's web password. The app uses the camera's control port (TCP 5678), which doesn't ask for one.
 
+## Mouse control
+
+Click **MOUSE CONTROL**, above the joystick, or press M. The camera then follows your mouse: move it slowly for a slow pan or tilt and quickly for a fast one, up to the top speed set by the speed slider. When the mouse stops, the camera stops. The pointer is hidden while this is on.
+
+**Click the left mouse button to end it.** Esc, switching cameras, opening the camera menu and switching to another app also end it. The keyboard's zoom, focus and preset keys keep working while it's on.
+
+## Advanced view
+
+Click **ADVANCED VIEW**, under the speed slider, to show live video above the controls. The selected camera has the large picture, and your other cameras have small ones beside it. Click a small picture to select that camera. Click **ADVANCED VIEW** again to go back to the controls alone. In the advanced view you can resize the window to make the pictures bigger.
+
+The video is NDI, so this needs [NDI Tools](https://ndi.video/tools/) on the Mac, and NDI turned on in the camera. The app finds each camera's video by the IP address in Camera Setup. If it shows the wrong picture or none, choose the source yourself under **NDI Video** in Camera Setup. A picture that stops arriving for 2 seconds is hidden, so you don't mistake a frozen picture for a live one.
+
 ## What each control does
 
 | On the RM-LP5G | In the app |
@@ -46,7 +58,9 @@ You don't need the camera's web password. The app uses the camera's control port
 | 1 to 9, and 0 for 10 | Recall a preset |
 | ⌘1 to ⌘5 | Select a camera |
 | Return and Esc | OK and BACK in the camera menu |
+| M | Start or end mouse control |
 | ⇧⌘H | Home position |
+| ⇧⌘V | Show or hide the advanced view |
 
 ### Differences from the RM-LP5G
 
@@ -76,7 +90,9 @@ If this folder is in an iCloud-synced place such as Documents, macOS may add Fin
 python3 Tests/fake_camera.py
 ```
 
-`Tests/run_tests.py` uses every control in the built app against the pretend camera, over each kind of connection, and checks what the camera received.
+`Tests/fake_video.py` sends three pretend NDI pictures from your Mac. Run it too, then choose them under NDI Video in Camera Setup.
+
+`Tests/run_tests.py` uses every control in the built app against the pretend camera, over each kind of connection, and checks what the camera received. If NDI Tools is installed, it also checks that the app receives video.
 
 ```
 ./build.sh && python3 Tests/run_tests.py
@@ -88,10 +104,17 @@ To see whether a real camera answers, and what it reports, without changing anyt
 "JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --check 192.168.0.10
 ```
 
+To list the NDI sources on the network and see whether pictures arrive from each one:
+
+```
+"JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --video
+```
+
 The app hasn't been tried on a real JVC camera yet. Things to check first on a real one:
 
 - **Preset numbers.** JVC doesn't say which camera preset the RM-LP5G's key 1 uses. The app uses preset 1. If presets saved on the RM-LP5G come up under the wrong keys, change **Key 1 is camera preset** to 0 in Camera Setup.
 - **The camera menu's OK key.** It sends the message that JVC's table calls "Save".
+- **Live video.** It has only been tried with pretend NDI sources, not the cameras' own NDI|HX video.
 
 ## Where the commands come from
 
@@ -110,5 +133,10 @@ The app speaks VISCA. The bytes are from JVC's [Standard Command support table](
 - `Sources/ControllerStore.swift`: what each control does.
 - `Sources/ControllerView.swift`, `Controls.swift`, `SetupView.swift`: the window.
 - `Sources/KeyboardControl.swift`: the keyboard.
-- `Sources/CommandLineTools.swift`: the `--check` and `--drive` modes.
+- `Sources/MouseControl.swift`: mouse control.
+- `Sources/VideoWall.swift`: the pictures in the advanced view. `VideoStore.swift` finds each camera's video, and `VideoFeed.swift` receives it.
+- `Sources/NDILibrary.swift` and `NDITypes.h`: the parts of the NDI library that the app uses.
+- `Sources/CommandLineTools.swift`: the `--check`, `--drive` and `--video` modes.
 - `scripts/make_icon.py`: draws the icon.
+
+NDI® is a registered trademark of Vizrt NDI AB. [ndi.video](https://ndi.video/)
