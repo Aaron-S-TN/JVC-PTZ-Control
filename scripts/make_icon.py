@@ -1,4 +1,4 @@
-"""Draws the app icon: a joystick with zoom and direction marks.
+"""Draws the app icon: a joystick with direction marks, above a switcher's four keys with one live.
 
     python3 scripts/make_icon.py        # rewrites AppIcon.iconset (needs Pillow)
 """
@@ -23,17 +23,25 @@ def draw():
     image.paste(tile, (OFFSET, OFFSET), mask)
 
     pen = ImageDraw.Draw(image)
-    c = SIZE // 2
-    pen.ellipse([c - 300, c - 300, c + 300, c + 300], fill=(12, 14, 18, 255), outline=(96, 104, 118, 255), width=10)
+    x, y = SIZE // 2, 418
+    pen.ellipse([x - 250, y - 250, x + 250, y + 250], fill=(12, 14, 18, 255), outline=(96, 104, 118, 255), width=10)
     for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
-        tip = (c + dx * 262, c + dy * 262)
-        base = (c + dx * 212, c + dy * 212)
-        pen.polygon([tip, (base[0] + dy * 48, base[1] + dx * 48), (base[0] - dy * 48, base[1] - dx * 48)],
+        tip = (x + dx * 218, y + dy * 218)
+        base = (x + dx * 174, y + dy * 174)
+        pen.polygon([tip, (base[0] + dy * 42, base[1] + dx * 42), (base[0] - dy * 42, base[1] - dx * 42)],
                     fill=(114, 224, 242, 255))
-    pen.ellipse([c - 168, c - 156, c + 168, c + 180], fill=(0, 0, 0, 120))
-    pen.ellipse([c - 160, c - 160, c + 160, c + 160], fill=(196, 202, 212, 255))
-    pen.ellipse([c - 124, c - 130, c + 124, c + 118], fill=(228, 232, 238, 255))
-    pen.ellipse([c - 28, c - 34, c + 28, c + 22], fill=(41, 158, 84, 255))
+    pen.ellipse([x - 138, y - 128, x + 138, y + 148], fill=(0, 0, 0, 120))
+    pen.ellipse([x - 130, y - 130, x + 130, y + 130], fill=(196, 202, 212, 255))
+    pen.ellipse([x - 100, y - 106, x + 100, y + 94], fill=(228, 232, 238, 255))
+
+    width, gap = 132, 28
+    left = SIZE // 2 - 2 * width - 3 * gap // 2
+    for key in range(4):
+        start = left + key * (width + gap)
+        live = key == 1
+        pen.rounded_rectangle([start, 722, start + width, 722 + width], radius=30,
+                              fill=(222, 52, 48, 255) if live else (86, 94, 107, 255),
+                              outline=(255, 128, 120, 255) if live else (120, 129, 144, 255), width=8)
     return image
 
 

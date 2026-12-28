@@ -37,6 +37,7 @@ final class ControllerStore: ObservableObject {
 
     let video = VideoStore()
     let switcher: SwitcherStore
+    let cameraIP = CameraIPStore()
 
     private let defaults: UserDefaults?
     private var links: [CameraLink?] = Array(repeating: nil, count: channelCount)
@@ -75,6 +76,7 @@ final class ControllerStore: ObservableObject {
         let hasFirstPreset = defaults?.object(forKey: "firstPreset") != nil
         firstPreset = hasFirstPreset ? min(max(defaults?.integer(forKey: "firstPreset") ?? 1, 0), 1) : 1
         advancedView = defaults?.bool(forKey: "advancedView") ?? false
+        cameraIP.onMove = { [weak self] in self?.moveKeys($0) ?? [] }
     }
 
     var channel: ChannelConfig { channels[selected] }
@@ -111,6 +113,47 @@ final class ControllerStore: ObservableObject {
         for index in channels.indices where channels[index] != old[index] { connect(index) }
         updateVideo()
     }
+
+    // MARK: Camera addresses
+
+    private func keys(at host: String?) -> [Int] {
+        guard let host = host, !host.isEmpty else { return [] }
+        return channels.indices.filter { channels[$0].host == host }
+    }
+
+    /// The CAM keys that control the camera at an address, for the camera IP screen.
+    func keyNames(at host: String?) -> String {
+        keys(at: host).map { "CAM\($0 + 1)" }.joined(separator: ", ")
+    }
+
+    func isLive(at host: String?) -> Bool {
+        keys(at: host).contains { switcher.tally(camera: $0) == .live }
+    }
+
+    /// Puts a camera found on the network under a CAM key.
+    func use(_ host: String, for index: Int) {
+        guard channels.indices.contains(index), channels[index].host != host else { return }
+        var channels = self.channels
+        channels[index].host = host
+        // A picture chosen for the key's last camera would now be of the wrong one.
+        channels[index].videoName = ""
+        apply(channels: channels, tenPresets: tenPresets, firstPreset: firstPreset)
+    }
+
+    /// Follows cameras to their new addresses. Says which keys changed.
+    private func moveKeys(_ moves: [String: String]) -> [String] {
+        var channels = self.channels
+        var changes: [String] = []
+        for index in channels.indices {
+            guard let new = moves[channels[index].host] else { continue }
+            channels[index].host = new
+            changes.append("CAM\(index + 1) now uses \(new).")
+        }
+        if !changes.isEmpty { apply(channels: channels, tenPresets: tenPresets, firstPreset: firstPreset) }
+        return changes
+    }
+
+    // MARK: Connecting
 
     private func connect(_ index: Int) {
         links[index]?.close()

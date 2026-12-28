@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Runs the built app's --drive mode, which uses every control, against a pretend camera
 over each kind of connection, and checks what the camera received. Does the same with the
-switcher's keys and a pretend ATEM switcher. Then checks that the app receives live video,
-if NDI Tools is installed.
+switcher's keys and a pretend ATEM switcher, and with the addresses of three pretend cameras.
+Then checks that the app receives live video, if NDI Tools is installed.
 
     ./build.sh && python3 Tests/run_tests.py
 """
@@ -14,6 +14,7 @@ import sys
 
 import fake_atem
 import fake_camera
+import fake_ip_camera
 import fake_video
 
 APP = pathlib.Path(__file__).resolve().parent.parent / "Camera Control Desk.app/Contents/MacOS/CameraControlDesk"
@@ -158,6 +159,26 @@ connection lost: yes
 connected again: yes
 """.split("\n")[1:-1]
 
+# What each pretend camera must receive.
+ADDRESSES_EXPECTED = [
+    ["blink", "stop blinking", "set 0 192.0.2.21 255.255.255.0 192.0.2.1 192.0.2.1",
+     "set 1 192.0.2.21 255.255.255.0 192.0.2.1 192.0.2.1"],
+    ["blink", "stop blinking", "set 0 192.0.2.22 255.255.255.0 192.0.2.1 192.0.2.1", "restart"],
+    ["set 0 192.0.2.23 255.255.255.0 192.0.2.1 192.0.2.1", "blink", "stop blinking"],
+]
+
+# Each step's name, the addresses of CAM1 to CAM5 after it, and how the message starts and ends.
+ADDRESSES_OUTPUT = """
+step: found: 192.0.2.11 192.0.2.12 192.0.2.13 - -: ...
+step: move camera 1: 192.0.2.21 192.0.2.12 192.0.2.13 - -: Done. The camera now reports 192.0.2.21,... CAM1 now uses 192.0.2.21.
+step: move camera 3: 192.0.2.21 192.0.2.12 192.0.2.13 - -: The camera answered FAILED...
+step: move camera 2: 192.0.2.21 192.0.2.12 192.0.2.13 - -: The camera still reports 192.0.2.12....
+step: search: 192.0.2.21 192.0.2.22 192.0.2.13 - -: CAM2 now uses 192.0.2.22....
+step: camera 3 as CAM5: 192.0.2.21 192.0.2.22 192.0.2.13 - 192.0.2.13: ...
+step: camera 1 on DHCP: 192.0.2.99 192.0.2.22 192.0.2.13 - 192.0.2.13: Done.... CAM1 now uses 192.0.2.99.
+step: close: 192.0.2.99 192.0.2.22 192.0.2.13 - 192.0.2.13: ...
+""".split("\n")[1:-1]
+
 
 def check(transport, port):
     camera = fake_camera.Camera(quiet=True)
@@ -242,6 +263,35 @@ def check_no_switcher(port, full):
     return good
 
 
+def check_addresses():
+    """Changes cameras' addresses, and checks that the CAM keys stay on their cameras."""
+    here = fake_ip_camera.this_computer()
+    if here is None:
+        print("skipped: camera addresses (this Mac isn't connected to a network)")
+        return True
+    cameras = [fake_ip_camera.Camera(number, quiet=True) for number in fake_ip_camera.ADDRESSES]
+    servers = [fake_ip_camera.Server(camera, here) for camera in cameras]
+    result = subprocess.run([APP, "--drive-camera-ip"], capture_output=True, text=True, timeout=120)
+    for server in servers:
+        server.close()
+
+    problems = [] if result.returncode == 0 else [f"exit code {result.returncode}"]
+    lines = result.stdout.splitlines()
+    for wanted in ADDRESSES_OUTPUT:
+        start, end = wanted.split("...", 1)
+        if not any(line.startswith(start) and line.endswith(end) for line in lines):
+            problems.append(f"the app should print '{wanted}'")
+    for camera, expected in zip(cameras, ADDRESSES_EXPECTED):
+        if camera.log != expected:
+            problems.append(f"camera {camera.number} got {camera.log}")
+    print(f"{'FAILED' if problems else 'passed'}: camera addresses")
+    for problem in problems:
+        print(f"    {problem}")
+    if problems:
+        print(result.stdout + result.stderr)
+    return not problems
+
+
 def check_video():
     """The app must find NDI sources and receive both sizes of picture from them."""
     library = fake_video.load_library()
@@ -288,6 +338,7 @@ if __name__ == "__main__":
             together.submit(check_switcher, 6005, 0.15),
             together.submit(check_no_switcher, 6006, True),
             together.submit(check_no_switcher, 6007, False),
+            together.submit(check_addresses),
         ]
     results = [one.result() for one in checks] + [check_video()]
     sys.exit(0 if all(results) else 1)

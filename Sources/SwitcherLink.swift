@@ -100,6 +100,40 @@ final class SwitcherLink {
         return "No switcher answered at \(host). Check that it's turned on and connected to the network."
     }
 
+    /// Finds out whether anything is there before saying that nothing answered.
+    private func failUnanswered() {
+        guard let hello = session?.hello else { return }
+        let silent = explain(nil, connection), refused = explain(.posix(.ECONNREFUSED), connection)
+        tearDown()
+        DispatchQueue.global().async { [weak self, host, port] in
+            let isRefused = SwitcherLink.isRefused(hello, host: host, port: port)
+            DispatchQueue.main.async { self?.fail(isRefused ? refused : silent) }
+        }
+    }
+
+    /// Whether something at the address says that the port isn't in use. macOS tells a plain socket
+    /// this, but not an NWConnection that uses UDP. Waits up to half a second, so keep it off the main queue.
+    private static func isRefused(_ hello: [UInt8], host: String, port: Int) -> Bool {
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(clamping: port).bigEndian
+        guard inet_pton(AF_INET, host, &address.sin_addr) == 1 else { return false }
+        let handle = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
+        guard handle >= 0 else { return false }
+        defer { Darwin.close(handle) }
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(handle, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        var patience = timeval(tv_sec: 0, tv_usec: 500_000)
+        setsockopt(handle, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
+        guard connected == 0, Darwin.send(handle, hello, hello.count, 0) == hello.count else { return false }
+        var answer = [UInt8](repeating: 0, count: 64)
+        return Darwin.recv(handle, &answer, answer.count, 0) < 0 && errno == ECONNREFUSED
+    }
+
     // MARK: Sending
 
     func send(_ message: AtemMessage) {
@@ -128,7 +162,11 @@ final class SwitcherLink {
     private func noticeTrouble() {
         switch session?.phase {
         case .lost:
-            fail(status == .connected ? "The connection to the switcher was lost. Trying again\u{2026}" : explain(nil, connection))
+            if status == .connected {
+                fail("The connection to the switcher was lost. Trying again\u{2026}")
+            } else {
+                failUnanswered()
+            }
         case .full:
             fail("The switcher has no free connections. Close ATEM Software Control on a computer that isn't using it.")
         case .opening, .open, nil:

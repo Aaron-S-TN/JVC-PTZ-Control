@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         store.releaseControls()
+        store.cameraIP.close()
         // Leave time for the stop messages to go out.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
@@ -109,9 +110,33 @@ struct PTZControlApp: App {
                 Divider()
                 Button("Go to Home Position") { delegate.store.goHome() }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
+                Divider()
+                CameraIPCommand(store: delegate.store)
             }
             CommandGroup(before: .toolbar) { ViewToggles(store: delegate.store, switcher: delegate.store.switcher) }
         }
+
+        Window(CameraIPView.windowTitle, id: CameraIPView.windowID) {
+            CameraIPView()
+                .environmentObject(delegate.store)
+                .environmentObject(delegate.store.cameraIP)
+        }
+        .defaultSize(width: 1040, height: 660)
+    }
+}
+
+/// In the Camera menu. It's a view of its own because only a view can open a window.
+private struct CameraIPCommand: View {
+    let store: ControllerStore
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("\(CameraIPView.windowTitle)\u{2026}") {
+            // Mouse control hides the pointer, which this window needs.
+            store.releaseControls()
+            openWindow(id: CameraIPView.windowID)
+        }
+        .keyboardShortcut("i", modifiers: [.command, .shift])
     }
 }
 

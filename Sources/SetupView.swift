@@ -6,7 +6,9 @@ struct SetupView: View {
     @EnvironmentObject private var video: VideoStore
     @EnvironmentObject private var switcherStore: SwitcherStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     @State private var channels: [ChannelConfig]
+    @State private var saved: [ChannelConfig]
     @State private var ports: [String]
     @State private var tenPresets: Bool
     @State private var firstPreset: Int
@@ -15,6 +17,7 @@ struct SetupView: View {
 
     init(channels: [ChannelConfig], tenPresets: Bool, firstPreset: Int, switcher: SwitcherConfig) {
         _channels = State(initialValue: channels)
+        _saved = State(initialValue: channels)
         _ports = State(initialValue: channels.map { String($0.port) })
         _tenPresets = State(initialValue: tenPresets)
         _firstPreset = State(initialValue: firstPreset)
@@ -24,9 +27,13 @@ struct SetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Camera Setup").font(.title2.bold())
-            Text("Enter each camera's IP address. A new KY-PZ200N starts at 192.168.0.10. The other settings already match JVC's defaults, so change them only if you changed them on the camera.")
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 20) {
+                Text("Enter each camera's IP address. A new KY-PZ200N starts at 192.168.0.10. Find Cameras shows every camera on your network and lets you change its address. The other settings already match JVC's defaults, so change them only if you changed them on the camera.")
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Find Cameras\u{2026}") { openWindow(id: CameraIPView.windowID) }
+            }
 
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
@@ -77,6 +84,16 @@ struct SetupView: View {
         }
         .padding(22)
         .frame(width: 940)
+        .onChange(of: store.channels) { followCameraIP($0) }
+    }
+
+    /// The camera IP screen can point a key somewhere else while this is open, so that Save doesn't undo it.
+    private func followCameraIP(_ new: [ChannelConfig]) {
+        for index in new.indices where new[index].host != saved[index].host {
+            channels[index].host = new[index].host
+            channels[index].videoName = new[index].videoName
+        }
+        saved = new
     }
 
     // MARK: The switcher
@@ -89,11 +106,12 @@ struct SetupView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 140)
                     .accessibilityLabel("ATEM switcher IP address")
-                Spacer().frame(width: 6)
+            }
+            HStack(spacing: 14) {
                 Text("Switcher input:").foregroundColor(.secondary)
                 ForEach(channels.indices, id: \.self) { index in
                     HStack(spacing: 4) {
-                        Text("CAM\(index + 1)").font(.callout.bold())
+                        Text("CAM\(index + 1)").font(.callout.bold()).fixedSize()
                         Picker("", selection: $switcher.inputs[index]) {
                             Text("None").tag(0)
                             ForEach(switcherInputs(index), id: \.self) { Text("\($0)").tag($0) }
@@ -150,7 +168,7 @@ struct SetupView: View {
                 ForEach(videoNames(index), id: \.self) { Text($0).tag($0) }
             }
             .labelsHidden()
-            .frame(width: 210)
+            .frame(width: 210, alignment: .leading)
             .accessibilityLabel("CAM\(index + 1) NDI video")
         }
         .textFieldStyle(.roundedBorder)

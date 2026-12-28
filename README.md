@@ -1,13 +1,15 @@
 # Camera Control Desk
 
-A Mac app that does the job of the JVC RM-LP5G controller for JVC PTZ cameras, and runs a Blackmagic ATEM switcher, over the network. Versions before 1.2 were called JVC-PTZ-Control.
+A Mac app that does the job of the JVC RM-LP5G controller for JVC PTZ cameras, runs a Blackmagic ATEM switcher, and finds JVC cameras and changes their IP addresses, all over the network. It brings together two earlier apps, JVC-PTZ-Control and JVC IP Setup, and adds the switcher.
 
 The camera controls are written for the KY-PZ200N, and JVC documents the same commands for the KY-PZ400N and KY-PZ510 series. The switcher controls are written for the ATEM SDI Pro ISO. The app is meant to work alongside a real RM-LP5G: every 2 seconds it asks the selected camera for its current settings, so changes made on the controller show up in the app.
 
 ## Setting up
 
+If you used JVC-PTZ-Control on this Mac, Camera Control Desk copies its cameras and settings the first time it opens, so skip to step 3. The two apps keep separate settings after that, and both can stay installed.
+
 1. Open **Camera Control Desk** and click **Camera Setup…**.
-2. Type each camera's IP address next to CAM1 to CAM5, then click **Save**. A new KY-PZ200N starts at 192.168.0.10. The JVC IP Setup app can show you the addresses of your cameras.
+2. Type each camera's IP address next to CAM1 to CAM5, then click **Save**. A new KY-PZ200N starts at 192.168.0.10. If you don't know an address, click **Find Cameras…** (see [Camera IP addresses](#camera-ip-addresses)).
 3. If macOS asks whether the app can find devices on your local network, click **Allow**. If you clicked Don't Allow, turn the app on in System Settings > Privacy & Security > Local Network.
 
 The dot on each CAM key is green when that camera is connected, yellow while connecting, red when it can't be reached, and gray when it isn't set up.
@@ -15,6 +17,23 @@ The dot on each CAM key is green when that camera is connected, yellow while con
 Your Mac needs an address on the same network as the cameras. If it doesn't have one, the screen says so. The app keeps trying, and connects by itself once the cameras are reachable.
 
 You don't need the camera's web password. The app uses the camera's control port (TCP 5678), which doesn't ask for one.
+
+## Camera IP addresses
+
+Choose **Camera > Camera IP Addresses…**, or click **Find Cameras…** in Camera Setup. A second window opens and lists every JVC camera on the network. It finds cameras even when they're on a different subnet from your Mac, such as a new camera still on its factory address.
+
+1. Click a camera in the list. Its current settings appear below the list.
+2. Change the **Mode** (Static or DHCP), **IP Address**, **Netmask**, **Gateway** or **DNS**, then click **Apply…**. The app shows you the new settings to confirm before it sends anything, and warns you if that camera is live on the switcher. After the camera answers, the app searches again to check that the change took.
+
+If a CAM key uses that camera, the key follows it to its new address. The one exception is when two cameras had the same address, because the app can't tell which one the key was for.
+
+- **Use as** puts the camera under one of the CAM keys, so you don't have to type its address in Camera Setup.
+- **Blink** flashes the camera's light so you can tell which camera is which. It stops after 30 seconds, when you click **Stop Blinking**, or when you close the window.
+- **Restart…** restarts the camera. A camera usually takes a minute or two to come back.
+- **Open Web Page** opens the camera's own settings page in your browser. This only works when your Mac is on the camera's subnet.
+- **Search**, or ⌘R, looks for cameras again. The **Search on** menu limits the search to one of your Mac's network connections, such as Ethernet.
+
+If DNS was set to the same address as the gateway, changing the gateway changes DNS to match. You can still type a different DNS address yourself. The app won't send a change unless the camera has reported its own MAC address, because the camera expects that address back unchanged.
 
 ## Mouse control
 
@@ -100,6 +119,7 @@ The app doesn't set up keys, audio, media, macros or where the stream goes. Use 
 | ⇧⌘H | Home position |
 | ⇧⌘V | Show or hide the advanced view |
 | ⇧⌘S | Show or hide the switcher's keys |
+| ⇧⌘I | Open the Camera IP Addresses window |
 
 ### Differences from the RM-LP5G
 
@@ -133,7 +153,9 @@ python3 Tests/fake_camera.py
 
 `Tests/fake_atem.py` pretends to be an ATEM SDI Pro ISO and prints every change it's asked to make. Run it, then enter 127.0.0.1 as the ATEM switcher in Camera Setup.
 
-`Tests/run_tests.py` uses every control in the built app against the pretend camera, over each kind of connection, and checks what the camera received. It does the same with the switcher's keys and the pretend switcher. If NDI Tools is installed, it also checks that the app receives video.
+`Tests/fake_ip_camera.py` puts three pretend cameras on your network for the Camera IP Addresses window, and prints every change they're asked to make. The second one only takes a new address after a restart, and the third refuses every change.
+
+`Tests/run_tests.py` uses every control in the built app against the pretend camera, over each kind of connection, and checks what the camera received. It does the same with the switcher's keys and the pretend switcher, and with the addresses of the three pretend cameras. If NDI Tools is installed, it also checks that the app receives video.
 
 ```
 ./build.sh && python3 Tests/run_tests.py
@@ -151,22 +173,28 @@ To see whether a real switcher answers, and what it's doing, without changing an
 "Camera Control Desk.app/Contents/MacOS/CameraControlDesk" --switcher 192.168.0.240
 ```
 
+To list the cameras on the network with their addresses, without changing anything on them:
+
+```
+"Camera Control Desk.app/Contents/MacOS/CameraControlDesk" --find-cameras
+```
+
 To list the NDI sources on the network and see whether pictures arrive from each one:
 
 ```
 "Camera Control Desk.app/Contents/MacOS/CameraControlDesk" --video
 ```
 
-The app was tried on real cameras in December 2026 and worked. That test didn't go through every control one by one, so if something seems wrong, check these first:
+The camera controls and the address changes were tried on real cameras in December 2026, in JVC-PTZ-Control and JVC IP Setup, and worked. That test didn't go through every control one by one, so if something seems wrong, check these first:
 
 - **Preset numbers.** JVC doesn't say which camera preset the RM-LP5G's key 1 uses. The app uses preset 1. If presets saved on the RM-LP5G come up under the wrong keys, change **Key 1 is camera preset** to 0 in Camera Setup.
 - **The camera menu's OK key.** It sends the message that JVC's table calls "Save".
-- **The ATEM switcher.** It was added after that test and has only been tried with the pretend switcher.
+- **The ATEM switcher.** It's new in this app and has only been tried with the pretend switcher.
 - **Live video.** The detailed tests used pretend NDI sources. If a camera's picture is missing, the `--video` command above shows whether the Mac receives it.
 
 ## Where the commands come from
 
-The app speaks VISCA. The bytes are from JVC's [Standard Command support table](https://www.jvc.com/content/dam/jvc/usa/pro/professional-video/documents/manuals/pdf/Standard_Command_List.pdf), the control descriptions from the [RM-LP5G manual](https://www.jvc.com/content/dam/jvc/usa/pro/professional-video/documents/manuals/pdf/RM-LP5G-User-Manual-V1.pdf), and the ports and modes from the [KY-PZ200/KY-PZ400 manual](https://manuals.jvckenwood.com/download/files/B5A-4109-10.pdf).
+The app controls the cameras with VISCA. The bytes are from JVC's [Standard Command support table](https://www.jvc.com/content/dam/jvc/usa/pro/professional-video/documents/manuals/pdf/Standard_Command_List.pdf), the control descriptions from the [RM-LP5G manual](https://www.jvc.com/content/dam/jvc/usa/pro/professional-video/documents/manuals/pdf/RM-LP5G-User-Manual-V1.pdf), and the ports and modes from the [KY-PZ200/KY-PZ400 manual](https://manuals.jvckenwood.com/download/files/B5A-4109-10.pdf).
 
 Blackmagic doesn't publish how its switchers talk over the network. The app's messages follow the open-source [atem-connection](https://github.com/Sofie-Automation/sofie-atem-connection) library, which is part of the Sofie TV automation system. The app contains none of its code. The switcher needs software version 8.1.1 or later.
 
@@ -176,6 +204,20 @@ Blackmagic doesn't publish how its switchers talk over the network. The app's me
 | UDP | 1259 | |
 | VISCA over IP | 52381 | The RM-LP5G's own default. JVC's camera manual doesn't list this port. |
 | ATEM switcher | UDP 9910 | |
+| Camera IP addresses | UDP 8005 and 8006 | Multicast, only while the Camera IP Addresses window is open |
+
+### Changing a camera's address
+
+JVC doesn't publish these messages. They come from reading JVC's Windows Upgrade tool (v2.9.6.3), and the app sends the same ones. Requests go to multicast group 239.255.255.251, UDP port 8005, sent from local port 8005. Replies are read on port 8005 (group 239.255.255.251) and on port 8006 (group 239.255.255.252).
+
+```
+Search  -> SEARCH * UPGRADE\r\nClient ID:<id>
+Set IP  -> CONFIGNET\nDevice ID:<dev>\nClient ID:<id>\ndhcp=<0|1>\nipaddr=<ip>\nnetmask=<mask>\ngateway=<gw>\nfdns=<dns>\nmacaddr=<aa:bb:cc:dd:ee:ff>
+Blink   -> CAMERA_FLICKER\nDevice ID:<dev>\nClient ID:<id>\nstatus=open   (status=close to stop)
+Restart -> CAMERA_REBOOT\nDevice ID:<dev>\nClient ID:<id>
+```
+
+`<id>` is a random UUID written as 32 hex digits with no dashes. `<dev>` is the Device ID from the camera's search reply. In a search reply, the camera reports these fields: `VERSION:`, `DEVICE_MODEL:`, `Client ID:`, `Device ID:`, `Uptime=`, `DHCP=`, `IP=`, `MASK`, `GATEWAY`, `MAC` and `FDNS`. It answers a settings change with `SUCCEED` or `FAILED`.
 
 ## Files
 
@@ -188,8 +230,10 @@ Blackmagic doesn't publish how its switchers talk over the network. The app's me
 - `Sources/VideoWall.swift`: the pictures in the advanced view. `VideoStore.swift` finds each camera's video, and `VideoFeed.swift` receives it.
 - `Sources/SwitcherView.swift`: the switcher's keys. `SwitcherStore.swift` is what each one does.
 - `Sources/SwitcherLink.swift`: the connection to the switcher. `AtemSession.swift` makes it reliable, `AtemMessages.swift` has every message the app sends, and `SwitcherState.swift` reads the answers.
+- `Sources/CameraIPView.swift`: the Camera IP Addresses window. `CameraIPStore.swift` is what it does, `CameraIPLink.swift` the networking, and `CameraIPMessages.swift` the messages and answers.
 - `Sources/NDILibrary.swift` and `NDITypes.h`: the parts of the NDI library that the app uses.
-- `Sources/CommandLineTools.swift`: the `--check`, `--drive`, `--video`, `--switcher` and `--drive-switcher` modes.
+- `Sources/CommandLineTools.swift`: the `--check`, `--drive`, `--video`, `--switcher`, `--drive-switcher`, `--find-cameras` and `--drive-camera-ip` modes.
+- `Sources/FirstApp.swift`: copies the settings of JVC-PTZ-Control.
 - `scripts/make_icon.py`: draws the icon.
 
 NDI® is a registered trademark of Vizrt NDI AB. [ndi.video](https://ndi.video/)

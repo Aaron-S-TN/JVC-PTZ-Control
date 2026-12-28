@@ -6,6 +6,8 @@ import Foundation
 ///   --video [camera IP...]                             lists NDI sources, and receives each one for a few seconds
 ///   --switcher <switcher IP> [port]                    reads what an ATEM switcher is doing and changes nothing
 ///   --drive-switcher <port>                            uses every switcher key on the pretend switcher on this Mac
+///   --find-cameras                                     lists the cameras on the network and changes nothing
+///   --drive-camera-ip                                  changes the addresses of the pretend cameras on this Mac
 enum CommandLineTools {
     static func run(_ arguments: [String]) -> Int32 {
         setvbuf(stdout, nil, _IOLBF, 0)
@@ -24,6 +26,8 @@ enum CommandLineTools {
         if let index = arguments.firstIndex(of: "--drive-switcher") {
             return driveSwitcher(Array(arguments[(index + 1)...]))
         }
+        if arguments.contains("--find-cameras") { return findCameras() }
+        if arguments.contains("--drive-camera-ip") { return driveCameraIP() }
         return 2
     }
 
@@ -318,6 +322,75 @@ enum CommandLineTools {
         }
         print("connection lost: \(sawLoss ? "yes" : "no")")
         print("connected again: \(store.isConnected ? "yes" : "no")")
+        return 0
+    }
+
+    // MARK: Camera addresses
+
+    private static func finish(_ store: CameraIPStore) {
+        repeat { wait(0.1) } while store.isSearching || store.isApplying
+    }
+
+    private static func findCameras() -> Int32 {
+        let store = CameraIPStore()
+        print("networks: " + store.interfaces.map { "\($0.name) \($0.ip)" }.joined(separator: ", "))
+        store.search()
+        finish(store)
+        for camera in store.cameras {
+            print("camera: " + [camera.ipText, camera.modeText, camera.netmaskText, camera.gatewayText,
+                                camera.macText, camera.modelText, camera.versionText].joined(separator: "  "))
+        }
+        print(store.status?.text ?? "cameras: \(store.cameras.count)")
+        store.close()
+        return store.cameras.isEmpty ? 1 : 0
+    }
+
+    /// Only touches the pretend cameras. Their MAC addresses start with 02, which a real camera's never does.
+    private static func driveCameraIP() -> Int32 {
+        let controller = ControllerStore(defaults: nil)
+        let store = controller.cameraIP
+        store.search()
+        finish(store)
+        let found = (1...3).compactMap { number in store.cameras.first { $0.mac == "02:00:00:00:00:0\(number)" } }
+        guard found.count == 3 else {
+            print("Start Tests/fake_ip_camera.py first. \(store.status?.text ?? "")")
+            return 1
+        }
+        var channels = controller.channels
+        for index in found.indices { channels[index].host = found[index].ipText }
+        controller.apply(channels: channels, tenPresets: false, firstPreset: 1)
+
+        func step(_ name: String, _ action: () -> Void) {
+            action()
+            wait(0.3)
+            finish(store)
+            let keys = controller.channels.map { $0.host.isEmpty ? "-" : $0.host }.joined(separator: " ")
+            print("step: \(name): \(keys): \(store.status?.text ?? "")")
+        }
+        /// As the last search found it.
+        func camera(_ number: Int) -> FoundCamera {
+            store.cameras.first { $0.id == found[number - 1].id } ?? found[number - 1]
+        }
+        func change(_ camera: FoundCamera, _ edit: (inout NetSettings) -> Void) {
+            var settings = camera.currentSettings
+            edit(&settings)
+            store.apply(settings, to: camera)
+        }
+
+        step("found") {}
+        step("blink camera 1") { store.toggleBlink(camera(1)) }
+        step("blink camera 2 instead") { store.toggleBlink(camera(2)) }
+        step("stop blinking") { store.toggleBlink(camera(2)) }
+        step("move camera 1") { change(camera(1)) { $0.ip = "192.0.2.21" } }
+        step("move camera 3") { change(camera(3)) { $0.ip = "192.0.2.23" } }
+        step("move camera 2") { change(camera(2)) { $0.ip = "192.0.2.22" } }
+        step("restart camera 2") { store.reboot(camera(2)) }
+        step("search") { store.search() }
+        step("camera 3 as CAM5") { controller.use(camera(3).ipText, for: 4) }
+        step("camera 1 on DHCP") { change(camera(1)) { $0.dhcp = true } }
+        step("search again") { store.search() }
+        step("blink camera 3") { store.toggleBlink(camera(3)) }
+        step("close") { store.close() }
         return 0
     }
 }

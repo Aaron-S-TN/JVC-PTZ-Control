@@ -277,14 +277,14 @@ private struct SwitcherScreen: View {
     @EnvironmentObject private var switcher: SwitcherStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(switcher.state?.product ?? "Switcher").font(.system(size: 12, weight: .bold))
                 Spacer()
                 Text(statusText).font(.system(size: 11, weight: .medium))
             }
             .lineLimit(1)
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
             Text(detail)
                 .font(.system(size: switcher.isConnected ? 12 : 10, weight: .semibold))
                 .lineLimit(2)
