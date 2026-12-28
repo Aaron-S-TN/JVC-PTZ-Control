@@ -110,11 +110,11 @@ To list the NDI sources on the network and see whether pictures arrive from each
 "JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --video
 ```
 
-The app hasn't been tried on a real JVC camera yet. Things to check first on a real one:
+The app was tried on real cameras in December 2026 and worked. That test didn't go through every control one by one, so if something seems wrong, check these first:
 
 - **Preset numbers.** JVC doesn't say which camera preset the RM-LP5G's key 1 uses. The app uses preset 1. If presets saved on the RM-LP5G come up under the wrong keys, change **Key 1 is camera preset** to 0 in Camera Setup.
 - **The camera menu's OK key.** It sends the message that JVC's table calls "Save".
-- **Live video.** It has only been tried with pretend NDI sources, not the cameras' own NDI|HX video.
+- **Live video.** The detailed tests used pretend NDI sources. If a camera's picture is missing, the `--video` command above shows whether the Mac receives it.
 
 ## Where the commands come from
 
