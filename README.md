@@ -1,6 +1,6 @@
 # JVC-PTZ-Control
 
-A Mac app that does the job of the JVC RM-LP5G controller for JVC PTZ cameras, over the network. It's written for the KY-PZ200N, and JVC documents the same commands for the KY-PZ400N and KY-PZ510 series. It's meant to work alongside a real RM-LP5G: every 2 seconds it asks the selected camera for its current settings, so changes made on the controller show up in the app.
+A Mac app that does the job of the JVC RM-LP5G controller for JVC PTZ cameras, over the network. It's written for the KY-PZ200N, and JVC documents the same commands for the KY-PZ400N and KY-PZ510 series. It can also run an ATEM switcher, such as the ATEM SDI Pro ISO, from the same window. It's meant to work alongside a real RM-LP5G: every 2 seconds it asks the selected camera for its current settings, so changes made on the controller show up in the app.
 
 ## Setting up
 
@@ -25,6 +25,29 @@ Click **MOUSE CONTROL**, above the joystick, or press M. The camera then follows
 Click **ADVANCED VIEW**, under the speed slider, to show live video above the controls. The selected camera has the large picture, and your other cameras have small ones beside it. Click a small picture to select that camera. Click **ADVANCED VIEW** again to go back to the controls alone. In the advanced view you can resize the window to make the pictures bigger, and the app remembers the size.
 
 The video is NDI, so this needs [NDI Tools](https://ndi.video/tools/) on the Mac, and NDI turned on in the camera. The app finds each camera's video by the IP address in Camera Setup. If it shows the wrong picture or none, choose the source yourself under **NDI Video** in Camera Setup. A picture that stops arriving for 2 seconds is hidden, so you don't mistake a frozen picture for a live one.
+
+## ATEM switcher
+
+To add your switcher, open **Camera Setup…** and type its IP address next to **ATEM switcher**. ATEM Setup or ATEM Software Control shows you the address. Then choose the switcher input that each camera is plugged into, and click **Save**. Without an address, the window looks the way it did before.
+
+The switcher's keys appear to the right of the joystick. The **SWITCHER** key, under the speed slider, hides and shows them.
+
+| Keys | What they do |
+| --- | --- |
+| PROGRAM | What's on air, in red. Clicking another source puts it on air at once. |
+| PREVIEW | What's next, in green |
+| CUT and AUTO | Swap preview and program, at once or with a transition |
+| MIX, DIP, WIPE, DVE and RATE | The transition that AUTO uses, and how many video frames it takes |
+| NEXT TRANSITION: BKGD and KEY 1 | What CUT and AUTO change: the picture, key 1, or both |
+| ON AIR: KEY 1 and DSK 1 | Turn key 1 on or off, and fade the downstream key in or out |
+| FTB | Fades everything to black, and back |
+| REC and STREAM | Hold for 1 second to start or stop, so that a stray click can't end a recording or a stream |
+
+The keys show what the switcher says it's doing, so they also follow changes made on the switcher itself or in ATEM Software Control. If the connection is lost, the lights go out until it's back.
+
+**A camera's key and picture get a red outline while it's live, and a green one while it's next.** The screen says LIVE next to the selected camera's name, so you can tell before you move it.
+
+The app doesn't set up keys, audio, media, macros or where the stream goes. Use ATEM Software Control for those. Both can be connected at the same time.
 
 ## What each control does
 
@@ -59,8 +82,10 @@ The video is NDI, so this needs [NDI Tools](https://ndi.video/tools/) on the Mac
 | ⌘1 to ⌘5 | Select a camera |
 | Return and Esc | OK and BACK in the camera menu |
 | M | Start or end mouse control |
+| Space and Return | CUT and AUTO, while the switcher's keys are showing. They're off if macOS Full Keyboard Access is on, because it uses the same keys. While the camera menu is open, Return is OK. |
 | ⇧⌘H | Home position |
 | ⇧⌘V | Show or hide the advanced view |
+| ⇧⌘S | Show or hide the switcher's keys |
 
 ### Differences from the RM-LP5G
 
@@ -92,7 +117,9 @@ python3 Tests/fake_camera.py
 
 `Tests/fake_video.py` sends three pretend NDI pictures from your Mac. Run it too, then choose them under NDI Video in Camera Setup.
 
-`Tests/run_tests.py` uses every control in the built app against the pretend camera, over each kind of connection, and checks what the camera received. If NDI Tools is installed, it also checks that the app receives video.
+`Tests/fake_atem.py` pretends to be an ATEM SDI Pro ISO and prints every change it's asked to make. Run it, then enter 127.0.0.1 as the ATEM switcher in Camera Setup.
+
+`Tests/run_tests.py` uses every control in the built app against the pretend camera, over each kind of connection, and checks what the camera received. It does the same with the switcher's keys and the pretend switcher. If NDI Tools is installed, it also checks that the app receives video.
 
 ```
 ./build.sh && python3 Tests/run_tests.py
@@ -102,6 +129,12 @@ To see whether a real camera answers, and what it reports, without changing anyt
 
 ```
 "JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --check 192.168.0.10
+```
+
+To see whether a real switcher answers, and what it's doing, without changing anything on it:
+
+```
+"JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --switcher 192.168.0.240
 ```
 
 To list the NDI sources on the network and see whether pictures arrive from each one:
@@ -114,17 +147,21 @@ The app was tried on real cameras in December 2026 and worked. That test didn't 
 
 - **Preset numbers.** JVC doesn't say which camera preset the RM-LP5G's key 1 uses. The app uses preset 1. If presets saved on the RM-LP5G come up under the wrong keys, change **Key 1 is camera preset** to 0 in Camera Setup.
 - **The camera menu's OK key.** It sends the message that JVC's table calls "Save".
+- **The ATEM switcher.** It was added after that test and has only been tried with the pretend switcher.
 - **Live video.** The detailed tests used pretend NDI sources. If a camera's picture is missing, the `--video` command above shows whether the Mac receives it.
 
 ## Where the commands come from
 
 The app speaks VISCA. The bytes are from JVC's [Standard Command support table](https://www.jvc.com/content/dam/jvc/usa/pro/professional-video/documents/manuals/pdf/Standard_Command_List.pdf), the control descriptions from the [RM-LP5G manual](https://www.jvc.com/content/dam/jvc/usa/pro/professional-video/documents/manuals/pdf/RM-LP5G-User-Manual-V1.pdf), and the ports and modes from the [KY-PZ200/KY-PZ400 manual](https://manuals.jvckenwood.com/download/files/B5A-4109-10.pdf).
 
+Blackmagic doesn't publish how its switchers talk over the network. The app's messages follow the open-source [atem-connection](https://github.com/Sofie-Automation/sofie-atem-connection) library, which is part of the Sofie TV automation system. The app contains none of its code. The switcher needs software version 8.1.1 or later.
+
 | Connection | Port | Notes |
 | --- | --- | --- |
 | TCP | 5678 | The app's default |
 | UDP | 1259 | |
 | VISCA over IP | 52381 | The RM-LP5G's own default. JVC's camera manual doesn't list this port. |
+| ATEM switcher | UDP 9910 | |
 
 ## Files
 
@@ -135,8 +172,10 @@ The app speaks VISCA. The bytes are from JVC's [Standard Command support table](
 - `Sources/KeyboardControl.swift`: the keyboard.
 - `Sources/MouseControl.swift`: mouse control.
 - `Sources/VideoWall.swift`: the pictures in the advanced view. `VideoStore.swift` finds each camera's video, and `VideoFeed.swift` receives it.
+- `Sources/SwitcherView.swift`: the switcher's keys. `SwitcherStore.swift` is what each one does.
+- `Sources/SwitcherLink.swift`: the connection to the switcher. `AtemSession.swift` makes it reliable, `AtemMessages.swift` has every message the app sends, and `SwitcherState.swift` reads the answers.
 - `Sources/NDILibrary.swift` and `NDITypes.h`: the parts of the NDI library that the app uses.
-- `Sources/CommandLineTools.swift`: the `--check`, `--drive` and `--video` modes.
+- `Sources/CommandLineTools.swift`: the `--check`, `--drive`, `--video`, `--switcher` and `--drive-switcher` modes.
 - `scripts/make_icon.py`: draws the icon.
 
 NDI® is a registered trademark of Vizrt NDI AB. [ndi.video](https://ndi.video/)

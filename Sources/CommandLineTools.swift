@@ -1,9 +1,11 @@
 import Foundation
 
-/// Three modes that run without the window, from Terminal:
+/// Modes that run without the window, from Terminal:
 ///   --check <camera IP> [port] [tcp|udp|viscaOverIP]   reads a camera's settings and changes nothing
 ///   --drive <port> [tcp|udp|viscaOverIP]               uses every control on the pretend camera on this Mac
 ///   --video [camera IP...]                             lists NDI sources, and receives each one for a few seconds
+///   --switcher <switcher IP> [port]                    reads what an ATEM switcher is doing and changes nothing
+///   --drive-switcher <port>                            uses every switcher key on the pretend switcher on this Mac
 enum CommandLineTools {
     static func run(_ arguments: [String]) -> Int32 {
         setvbuf(stdout, nil, _IOLBF, 0)
@@ -15,6 +17,12 @@ enum CommandLineTools {
         }
         if let index = arguments.firstIndex(of: "--video") {
             return video(Array(arguments[(index + 1)...]))
+        }
+        if let index = arguments.firstIndex(of: "--switcher") {
+            return switcher(Array(arguments[(index + 1)...]))
+        }
+        if let index = arguments.firstIndex(of: "--drive-switcher") {
+            return driveSwitcher(Array(arguments[(index + 1)...]))
         }
         return 2
     }
@@ -175,6 +183,123 @@ enum CommandLineTools {
         wait(4)
         print("final state")
         describe(store)
+        return 0
+    }
+
+    // MARK: The switcher
+
+    private static func connect(_ store: SwitcherStore, host: String) -> Bool {
+        store.apply(SwitcherConfig(host: host, inputs: [1, 2, 3, 4, 0]))
+        store.start()
+        for _ in 0..<80 {
+            wait(0.1)
+            if store.isConnected { return true }
+            if case .unreachable = store.status { break }
+        }
+        if case .unreachable(let reason) = store.status { print("Not connected: \(reason)") }
+        return false
+    }
+
+    private static func describe(_ state: SwitcherState) {
+        print("switcher: \(state.product), protocol \(state.version)")
+        print("sources: " + state.sources.map { "\($0.id) \($0.name) [\($0.shortName)]" }.joined(separator: ", "))
+        print("live: \(state.name(of: state.program) ?? "no answer")")
+        print("next: \(state.name(of: state.preview) ?? "no answer")")
+        print("lit: " + state.tallies.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        print("transition: \(state.style?.title ?? "other")")
+        for style in state.styles { print("\(style.title) length: \(state.rates[style].map { "\($0) frames" } ?? "no answer")") }
+        print("CUT and AUTO change: " + [(TransitionLayers.background, "picture"), (.key1, "key 1")]
+            .filter { state.layers.contains($0.0) }.map(\.1).joined(separator: " and "))
+        print("key 1: \(state.key.map { $0.isOnAir ? "on" : "off" } ?? "none")")
+        print("downstream key 1: \(state.downstreamKey.map { $0.isOnAir ? "on" : "off" } ?? "none")")
+        print("black: \(state.isBlack ? "yes" : "no")")
+        for (name, output) in [("recording", state.recording), ("streaming", state.streaming)] {
+            guard let output = output else {
+                print("\(name): none")
+                continue
+            }
+            print("\(name): \(output.activity)" + (output.problem.map { " (\($0))" } ?? ""))
+        }
+    }
+
+    private static func switcher(_ arguments: [String]) -> Int32 {
+        guard let host = arguments.first, ChannelConfig.isValidHost(host) else {
+            print("Usage: --switcher <switcher IP> [port]")
+            return 2
+        }
+        let store = SwitcherStore(defaults: nil, port: arguments.dropFirst().compactMap { Int($0) }.first ?? Atem.port)
+        guard connect(store, host: host), let state = store.state else { return 1 }
+        print("connected: \(host)")
+        describe(state)
+        return 0
+    }
+
+    /// Always uses this Mac's own address, so it can't change what a real switcher is showing.
+    private static func driveSwitcher(_ arguments: [String]) -> Int32 {
+        guard let port = arguments.compactMap({ Int($0) }).first else {
+            print("Usage: --drive-switcher <port>")
+            return 2
+        }
+        let store = SwitcherStore(defaults: nil, port: port)
+        guard connect(store, host: "127.0.0.1") else { return 1 }
+
+        func step(_ name: String, _ action: () -> Void) {
+            action()
+            wait(0.5)
+            guard let state = store.state else {
+                print("step: \(name): not connected")
+                return
+            }
+            let cameras = (0..<ControllerStore.channelCount).map { index -> String in
+                switch store.tally(camera: index) {
+                case .live: return "live"
+                case .next: return "next"
+                case nil: return "-"
+                }
+            }
+            print("step: \(name): live \(state.program ?? -1), next \(state.preview ?? -1), cameras \(cameras.joined(separator: " "))")
+        }
+
+        step("connected") {}
+        step("preview 3") { store.setPreview(3) }
+        step("cut") { store.cut() }
+        step("preview black") { store.setPreview(0) }
+        step("program 2") { store.setProgram(2) }
+        step("preview 4") { store.setPreview(4) }
+        for style in TransitionStyle.allCases.reversed() {
+            step(style.title) { store.setStyle(style) }
+            step("\(style.title) length") { store.setRate(10 + style.rawValue) }
+        }
+        step("auto") { store.auto() }
+        step("next transition: key 1 too") { store.toggleLayer(.key1) }
+        step("next transition: key 1 only") { store.toggleLayer(.background) }
+        step("next transition: can't be nothing") { store.toggleLayer(.key1) }
+        step("next transition: picture too") { store.toggleLayer(.background) }
+        step("next transition: picture only") { store.toggleLayer(.key1) }
+        step("key 1 on") { store.toggleKey() }
+        step("key 1 off") { store.toggleKey() }
+        step("downstream key on") { store.toggleDownstreamKey() }
+        step("fade to black") { store.fadeToBlack() }
+        step("fade back") { store.fadeToBlack() }
+        step("fade to black again") { store.fadeToBlack() }
+        step("record") { store.toggleRecording() }
+        step("stream") { store.toggleStreaming() }
+        wait(2.5)
+        print("recording time: \(store.state?.recording?.time ?? "")")
+        print("streaming time: \(store.state?.streaming?.time ?? "")")
+        step("stop recording") { store.toggleRecording() }
+        print("final state")
+        if let state = store.state { describe(state) }
+
+        // The pretend switcher now goes quiet for a while and then comes back.
+        var sawLoss = false
+        for _ in 0..<150 {
+            wait(0.1)
+            if !store.isConnected { sawLoss = true }
+            if sawLoss && store.isConnected { break }
+        }
+        print("connection lost: \(sawLoss ? "yes" : "no")")
+        print("connected again: \(store.isConnected ? "yes" : "no")")
         return 0
     }
 }

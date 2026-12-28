@@ -6,24 +6,30 @@ enum PanelColor {
     static let keyPressed = Color(red: 0.34, green: 0.36, blue: 0.40)
     static let lit = Color(red: 0.16, green: 0.62, blue: 0.33)
     static let armed = Color(red: 0.80, green: 0.42, blue: 0.10)
+    static let live = Color(red: 0.82, green: 0.12, blue: 0.14)
+    static let tallyLive = Color(red: 1, green: 0.22, blue: 0.22)
+    static let connected = Color(red: 0.4, green: 1, blue: 0.5)
     static let screen = Color(red: 0.04, green: 0.06, blue: 0.09)
     static let screenText = Color(red: 0.45, green: 0.88, blue: 0.95)
     static let label = Color(white: 0.72)
     static let edge = Color(white: 1, opacity: 0.14)
 }
 
-/// The face of a key on the panel. `lit` matches the green backlight on the RM-LP5G.
+/// The face of a key on the panel. `lit` matches the green backlight on the RM-LP5G. `live` is the
+/// red of a switcher's keys for whatever is on air.
 struct KeyFace: ViewModifier {
     var lit = false
     var armed = false
+    var live = false
     var pressed = false
+    var height: CGFloat = 40
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
-        let fill = armed ? PanelColor.armed : lit ? PanelColor.lit : pressed ? PanelColor.keyPressed : PanelColor.key
+        let fill = live ? PanelColor.live : armed ? PanelColor.armed : lit ? PanelColor.lit : pressed ? PanelColor.keyPressed : PanelColor.key
         content
             .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .frame(maxWidth: .infinity, minHeight: height)
             .background(RoundedRectangle(cornerRadius: 7).fill(fill))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(PanelColor.edge))
             .opacity(isEnabled ? 1 : 0.4)
@@ -34,11 +40,13 @@ struct KeyFace: ViewModifier {
 struct KeyStyle: ButtonStyle {
     var lit = false
     var armed = false
+    var live = false
+    var height: CGFloat = 40
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .modifier(KeyFace(lit: lit, armed: armed, pressed: configuration.isPressed))
+            .modifier(KeyFace(lit: lit, armed: armed, live: live, pressed: configuration.isPressed, height: height))
     }
 }
 
@@ -46,7 +54,9 @@ struct KeyStyle: ButtonStyle {
 struct HoldKey: View {
     let title: String
     let holdSeconds: Double
-    let armed: Bool
+    var armed = false
+    var live = false
+    var fontSize: CGFloat = 15
     let onPress: () -> Void
     let onHold: () -> Void
 
@@ -59,8 +69,9 @@ struct HoldKey: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 15, weight: .semibold))
-            .modifier(KeyFace(armed: armed, pressed: isDown))
+            .font(.system(size: fontSize, weight: .semibold))
+            .lineLimit(1)
+            .modifier(KeyFace(armed: armed, live: live, pressed: isDown))
             .overlay(alignment: .bottomLeading) {
                 GeometryReader { area in
                     Rectangle()

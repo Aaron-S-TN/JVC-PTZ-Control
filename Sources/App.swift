@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ControllerStore()
     private var keyboard: KeyboardControl?
     private var advancedViewChange: AnyCancellable?
+    private var switcherChange: AnyCancellable?
     private static let sizeKey = "advancedViewSize"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -15,6 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         advancedViewChange = store.$advancedView.sink { [weak self] on in
             if on { DispatchQueue.main.async { self?.placeAdvancedView() } }
         }
+        switcherChange = Publishers.CombineLatest(store.switcher.$config, store.switcher.$wantsPanel)
+            .map { $0.isSetUp && $1 }
+            .removeDuplicates()
+            .sink { [weak self] on in
+                if on { DispatchQueue.main.async { self?.keepOnScreen(tries: 50) } }
+            }
         NotificationCenter.default.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { [weak self] note in
             guard let self = self, self.store.advancedView, let window = note.object as? NSWindow,
                   window.title == mainWindowTitle, !window.styleMask.contains(.fullScreen) else { return }
@@ -46,6 +53,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.setFrame(frame, display: true)
     }
 
+    /// The switcher's keys make the window wider, which can push them past the edge of the screen.
+    private func keepOnScreen(tries: Int) {
+        guard let window = NSApp.windows.first(where: { $0.title == mainWindowTitle }),
+              !window.styleMask.contains(.fullScreen), let area = window.screen?.visibleFrame else { return }
+        var frame = window.frame
+        frame.origin.x = max(min(frame.minX, area.maxX - frame.width), area.minX)
+        if frame != window.frame {
+            window.setFrame(frame, display: true)
+        } else if tries > 0 {
+            // SwiftUI widens the window only once it has drawn the keys, so keep looking for a moment.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in self?.keepOnScreen(tries: tries - 1) }
+        }
+    }
+
     /// Never leave a camera moving when the person switches to another app.
     func applicationDidResignActive(_ notification: Notification) {
         store.releaseControls()
@@ -70,6 +91,7 @@ struct PTZControlApp: App {
             ControllerView()
                 .environmentObject(delegate.store)
                 .environmentObject(delegate.store.video)
+                .environmentObject(delegate.store.switcher)
         }
         .windowResizability(.contentSize)
         .commands {
@@ -87,18 +109,22 @@ struct PTZControlApp: App {
                 Button("Go to Home Position") { delegate.store.goHome() }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
             }
-            CommandGroup(before: .toolbar) { AdvancedViewToggle(store: delegate.store) }
+            CommandGroup(before: .toolbar) { ViewToggles(store: delegate.store, switcher: delegate.store.switcher) }
         }
     }
 }
 
-/// In the View menu. It's a view of its own so that its checkmark keeps up.
-private struct AdvancedViewToggle: View {
+/// In the View menu. It's a view of its own so that its checkmarks keep up.
+private struct ViewToggles: View {
     @ObservedObject var store: ControllerStore
+    @ObservedObject var switcher: SwitcherStore
 
     var body: some View {
         Toggle("Advanced View", isOn: Binding(get: { store.advancedView }, set: { store.setAdvancedView($0) }))
             .keyboardShortcut("v", modifiers: [.command, .shift])
+        Toggle("Switcher", isOn: Binding(get: { switcher.showsPanel }, set: { switcher.setPanel($0) }))
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+            .disabled(!switcher.config.isSetUp)
         Divider()
     }
 }

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Runs the built app's --drive mode, which uses every control, against a pretend camera
-over each kind of connection, and checks what the camera received. Then checks that the
-app receives live video, if NDI Tools is installed.
+over each kind of connection, and checks what the camera received. Does the same with the
+switcher's keys and a pretend ATEM switcher. Then checks that the app receives live video,
+if NDI Tools is installed.
 
     ./build.sh && python3 Tests/run_tests.py
 """
+import concurrent.futures
 import pathlib
 import re
 import subprocess
 import sys
 
+import fake_atem
 import fake_camera
 import fake_video
 
@@ -77,6 +80,63 @@ stop
 FINAL = ["focus: Auto", "exposure: Auto", "white balance: One Push", "menu: closed", "zoom: 4096", "Exp Comp: +1 [8]"]
 
 
+SWITCHER_EXPECTED = """
+preview 3
+cut
+preview 0
+program 2
+preview 4
+style DVE
+DVE length 13
+style wipe
+wipe length 12
+style dip
+dip length 11
+style mix
+mix length 10
+auto
+next transition picture and key
+next transition key
+next transition picture and key
+next transition picture
+key on
+key off
+downstream key on
+fade to black
+fade back
+fade to black
+record start
+stream start
+record stop
+""".split("\n")[1:-1]
+
+SWITCHER_OUTPUT = """
+step: connected: live 1, next 2, cameras live next - - -
+step: preview 3: live 1, next 3, cameras live - next - -
+step: cut: live 3, next 1, cameras next - live - -
+step: preview black: live 3, next 0, cameras - - live - -
+step: program 2: live 2, next 0, cameras - live - - -
+step: preview 4: live 2, next 4, cameras - live - next -
+step: auto: live 4, next 2, cameras - next - live -
+switcher: ATEM SDI Pro ISO, protocol 2.30
+live: Camera 4
+next: Camera 2
+transition: MIX
+MIX length: 10 frames
+DIP length: 11 frames
+WIPE length: 12 frames
+DVE length: 13 frames
+CUT and AUTO change: picture
+key 1: off
+downstream key 1: on
+black: yes
+recording: off
+streaming: on
+connection lost: yes
+connected again: yes
+""".split("\n")[1:-1]
+
+
 def check(transport, port):
     camera = fake_camera.Camera(quiet=True)
     if transport == "tcp":
@@ -110,6 +170,51 @@ def check_nothing_there():
     result = subprocess.run([APP, "--check", "127.0.0.1", "6099"], capture_output=True, text=True, timeout=60)
     good = result.returncode == 1 and "refused port 6099" in result.stdout
     print(f"{'passed' if good else 'FAILED'}: no camera")
+    if not good:
+        print(f"    exit code {result.returncode}: {result.stdout}{result.stderr}")
+    return good
+
+
+def check_switcher(port, loss):
+    """Uses every switcher key, on a network that loses some packets, then pulls the cable for 5 seconds."""
+    switcher = fake_atem.Switcher(quiet=True)
+    server = fake_atem.Server(switcher, port, loss=loss)
+    app = subprocess.Popen([APP, "--drive-switcher", str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    output = []
+    for line in app.stdout:
+        output.append(line.rstrip("\n"))
+        if output[-1] == "final state":
+            server.go_quiet(5)
+    app.wait(timeout=10)
+    server.close()
+
+    problems = [f"the app should print '{line}'" for line in SWITCHER_OUTPUT if line not in output]
+    # A little time passes between starting and asking.
+    for what in ("recording", "streaming"):
+        if not any(re.fullmatch(rf"{what} time: 00:00:0[1-5]", line) for line in output):
+            problems.append(f"no {what} time")
+    if app.returncode != 0:
+        problems.append(f"exit code {app.returncode}")
+    # Each change must arrive once and in order, however many packets were lost.
+    if switcher.log != SWITCHER_EXPECTED:
+        problems.append(f"the switcher got {switcher.log}")
+    print(f"{'FAILED' if problems else 'passed'}: switcher, losing {loss:.0%} of packets")
+    for problem in problems:
+        print(f"    {problem}")
+    if problems:
+        print("\n".join(output))
+    return not problems
+
+
+def check_no_switcher(port, full):
+    """The app must say why it can't connect."""
+    server = fake_atem.Server(fake_atem.Switcher(quiet=True), port, full=True) if full else None
+    result = subprocess.run([APP, "--switcher", "127.0.0.1", str(port)], capture_output=True, text=True, timeout=60)
+    if server:
+        server.close()
+    wanted = "no free connections" if full else "isn't answering as an ATEM switcher"
+    good = result.returncode == 1 and wanted in result.stdout
+    print(f"{'passed' if good else 'FAILED'}: {'switcher with no free connections' if full else 'no switcher'}")
     if not good:
         print(f"    exit code {result.returncode}: {result.stdout}{result.stderr}")
     return good
@@ -150,5 +255,17 @@ def check_video():
 
 
 if __name__ == "__main__":
-    results = [check("tcp", 6001), check("udp", 6002), check("viscaOverIP", 6003), check_nothing_there(), check_video()]
+    # Each check has a port of its own, so they can run together. Video counts pictures, so it runs alone.
+    with concurrent.futures.ThreadPoolExecutor() as together:
+        checks = [
+            together.submit(check, "tcp", 6001),
+            together.submit(check, "udp", 6002),
+            together.submit(check, "viscaOverIP", 6003),
+            together.submit(check_nothing_there),
+            together.submit(check_switcher, 6004, 0),
+            together.submit(check_switcher, 6005, 0.15),
+            together.submit(check_no_switcher, 6006, True),
+            together.submit(check_no_switcher, 6007, False),
+        ]
+    results = [one.result() for one in checks] + [check_video()]
     sys.exit(0 if all(results) else 1)

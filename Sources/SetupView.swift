@@ -1,21 +1,24 @@
 import SwiftUI
 
-/// Where each CAM key gets its camera. Nothing changes until Save.
+/// Where each CAM key gets its camera, and where the switcher is. Nothing changes until Save.
 struct SetupView: View {
     @EnvironmentObject private var store: ControllerStore
     @EnvironmentObject private var video: VideoStore
+    @EnvironmentObject private var switcherStore: SwitcherStore
     @Environment(\.dismiss) private var dismiss
     @State private var channels: [ChannelConfig]
     @State private var ports: [String]
     @State private var tenPresets: Bool
     @State private var firstPreset: Int
+    @State private var switcher: SwitcherConfig
     @State private var problem: String?
 
-    init(channels: [ChannelConfig], tenPresets: Bool, firstPreset: Int) {
+    init(channels: [ChannelConfig], tenPresets: Bool, firstPreset: Int, switcher: SwitcherConfig) {
         _channels = State(initialValue: channels)
         _ports = State(initialValue: channels.map { String($0.port) })
         _tenPresets = State(initialValue: tenPresets)
         _firstPreset = State(initialValue: firstPreset)
+        _switcher = State(initialValue: switcher)
     }
 
     var body: some View {
@@ -62,6 +65,9 @@ struct SetupView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
+            Divider()
+            switcherSection
+
             HStack {
                 if let problem = problem { Text(problem).foregroundColor(.red) }
                 Spacer()
@@ -72,6 +78,47 @@ struct SetupView: View {
         .padding(22)
         .frame(width: 940)
     }
+
+    // MARK: The switcher
+
+    private var switcherSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                Text("ATEM switcher:")
+                TextField("IP address", text: $switcher.host)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+                    .accessibilityLabel("ATEM switcher IP address")
+                Spacer().frame(width: 6)
+                Text("Switcher input:").foregroundColor(.secondary)
+                ForEach(channels.indices, id: \.self) { index in
+                    HStack(spacing: 4) {
+                        Text("CAM\(index + 1)").font(.callout.bold())
+                        Picker("", selection: $switcher.inputs[index]) {
+                            Text("None").tag(0)
+                            ForEach(switcherInputs(index), id: \.self) { Text("\($0)").tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 66)
+                        .accessibilityLabel("CAM\(index + 1) switcher input")
+                    }
+                }
+            }
+            Text("Leave the address empty if you don't have one. Choose the switcher input each camera is plugged into, and its key here turns red while that camera is live and green while it's next.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The switcher's own inputs once it's connected. An ATEM SDI Pro ISO has 4.
+    private func switcherInputs(_ index: Int) -> [Int] {
+        let found = switcherStore.state?.sources.filter { $0.kind == .external }.map(\.id) ?? Array(1...4)
+        let current = switcher.inputs[index]
+        return current == 0 || found.contains(current) ? found : found + [current]
+    }
+
+    // MARK: The cameras
 
     private func row(_ index: Int) -> some View {
         GridRow {
@@ -134,7 +181,14 @@ struct SetupView: View {
             }
             result[index].port = port
         }
+        var newSwitcher = switcher
+        newSwitcher.host = newSwitcher.host.trimmingCharacters(in: .whitespaces)
+        guard !newSwitcher.isSetUp || ChannelConfig.isValidHost(newSwitcher.host) else {
+            problem = "ATEM switcher: enter an IP address like 192.168.0.240."
+            return
+        }
         store.apply(channels: result, tenPresets: tenPresets, firstPreset: firstPreset)
+        store.switcher.apply(newSwitcher)
         dismiss()
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The panel, laid out like the RM-LP5G: knobs and zoom on the left, the screen, camera and
 /// preset keys in the middle, and the function keys and joystick on the right. The advanced
-/// view adds the cameras' live video above it.
+/// view adds the cameras' live video above it, and an ATEM switcher adds its keys beside it.
 struct ControllerView: View {
     @EnvironmentObject private var store: ControllerStore
 
@@ -13,6 +13,7 @@ struct ControllerView: View {
                 knobs
                 middle
                 right
+                SwitcherPanel()
             }
             .fixedSize()
         }
@@ -20,9 +21,11 @@ struct ControllerView: View {
         .background(PanelColor.panel)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $store.showingSetup) {
-            SetupView(channels: store.channels, tenPresets: store.tenPresets, firstPreset: store.firstPreset)
+            SetupView(channels: store.channels, tenPresets: store.tenPresets, firstPreset: store.firstPreset,
+                      switcher: store.switcher.config)
                 .environmentObject(store)
                 .environmentObject(store.video)
+                .environmentObject(store.switcher)
         }
     }
 
@@ -100,6 +103,7 @@ struct ControllerView: View {
             }
         }
         .buttonStyle(KeyStyle(lit: store.selected == index))
+        .modifier(TallyOutline(camera: index, radius: 7))
         .help(channel.isSetUp ? "\(channel.host). Keys: Command-\(index + 1)" : "Not set up yet")
         .accessibilityLabel("Camera \(index + 1) \(channel.name)")
         .accessibilityAddTraits(store.selected == index ? .isSelected : [])
@@ -108,7 +112,7 @@ struct ControllerView: View {
     private func statusColor(_ index: Int) -> Color {
         guard store.channels[index].isSetUp else { return Color(white: 0.45) }
         switch store.cameras[index].status {
-        case .connected: return Color(red: 0.4, green: 1, blue: 0.5)
+        case .connected: return PanelColor.connected
         case .connecting: return .yellow
         case .unreachable: return .red
         }
@@ -149,9 +153,13 @@ struct ControllerView: View {
                 .accessibilityLabel("Speed")
                 .help("Top speed for pan, tilt, zoom and focus")
             caption("PTZ / FOCUS SPEED: \(store.speed)")
-            Button("ADVANCED VIEW") { store.setAdvancedView(!store.advancedView) }
-                .buttonStyle(KeyStyle(lit: store.advancedView))
-                .help("Show live NDI video from each camera above the controls")
+            HStack(spacing: 8) {
+                Button("ADVANCED VIEW") { store.setAdvancedView(!store.advancedView) }
+                    .buttonStyle(KeyStyle(lit: store.advancedView))
+                    .multilineTextAlignment(.center)
+                    .help("Show live NDI video from each camera above the controls")
+                SwitcherToggle()
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -258,6 +266,7 @@ private struct ControllerScreen: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(title).font(.system(size: 15, weight: .bold))
+                TallyTag(camera: store.selected)
                 Spacer()
                 Text(statusText).font(.system(size: 12, weight: .medium))
             }

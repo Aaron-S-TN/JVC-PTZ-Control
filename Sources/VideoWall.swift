@@ -64,17 +64,21 @@ struct VideoWall: View {
             if isMain { VideoPicture(feed: video.main).opacity(hasMain ? 1 : 0) }
         }
         .overlay(alignment: .bottomLeading) {
-            Text("CAM\(index + 1)" + (channel.name.isEmpty ? "" : "  \(channel.name)"))
-                .font(.system(size: isMain ? 13 : 11, weight: .semibold))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.black.opacity(0.6)))
-                .padding(6)
+            HStack(spacing: 5) {
+                Text("CAM\(index + 1)" + (channel.name.isEmpty ? "" : "  \(channel.name)"))
+                    .font(.system(size: isMain ? 13 : 11, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.black.opacity(0.6)))
+                TallyTag(camera: index)
+            }
+            .padding(6)
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isMain ? PanelColor.lit : PanelColor.edge, lineWidth: isMain ? 2 : 1))
+        .modifier(TallyOutline(camera: index, radius: 6))
         .contentShape(Rectangle())
         .accessibilityElement()
         .accessibilityLabel("CAM\(index + 1) \(channel.name) video")

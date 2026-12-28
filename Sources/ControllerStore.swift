@@ -36,6 +36,7 @@ final class ControllerStore: ObservableObject {
     @Published var showingSetup = false { didSet { updateVideo() } }
 
     let video = VideoStore()
+    let switcher: SwitcherStore
 
     private let defaults: UserDefaults?
     private var links: [CameraLink?] = Array(repeating: nil, count: channelCount)
@@ -59,6 +60,7 @@ final class ControllerStore: ObservableObject {
     /// Pass nil for `defaults` to keep nothing between launches (used by the tests).
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
+        switcher = SwitcherStore(defaults: defaults)
         var channels: [ChannelConfig] = []
         if let text = defaults?.string(forKey: "channels"), let data = text.data(using: .utf8) {
             channels = (try? JSONDecoder().decode([ChannelConfig].self, from: data)) ?? []
@@ -91,6 +93,7 @@ final class ControllerStore: ObservableObject {
         timer.resume()
         pollTimer = timer
         updateVideo()
+        switcher.start()
     }
 
     func apply(channels newChannels: [ChannelConfig], tenPresets: Bool, firstPreset: Int) {
