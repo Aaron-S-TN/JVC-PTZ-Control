@@ -189,7 +189,7 @@ enum CommandLineTools {
     // MARK: The switcher
 
     private static func connect(_ store: SwitcherStore, host: String) -> Bool {
-        store.apply(SwitcherConfig(host: host, inputs: [1, 2, 3, 4, 0]))
+        store.apply(SwitcherConfig(host: host, inputs: [1, 2, 3, 4, 0], showsPreview: true))
         store.start()
         for _ in 0..<80 {
             wait(0.1)
@@ -276,6 +276,24 @@ enum CommandLineTools {
         step("next transition: can't be nothing") { store.toggleLayer(.key1) }
         step("next transition: picture too") { store.toggleLayer(.background) }
         step("next transition: picture only") { store.toggleLayer(.key1) }
+
+        store.setUsesAuto(true)
+        step("straight to 2") { store.take(2) }
+        step("straight to 4, then 3 during the transition") {
+            store.take(4)
+            store.take(3)
+            wait(0.5)
+        }
+        step("straight to 3, which is already live") { store.take(3) }
+        step("next transition: key 1 too, again") { store.toggleLayer(.key1) }
+        step("next transition: key 1 only, again") { store.toggleLayer(.background) }
+        step("straight to 1, with the picture left out") { store.take(1) }
+        store.setUsesAuto(false)
+        step("cut straight to 2") { store.take(2) }
+        step("cut straight to the still") { store.take(3010) }
+        step("cut straight to 4") { store.take(4) }
+        step("preview 2") { store.setPreview(2) }
+
         step("key 1 on") { store.toggleKey() }
         step("key 1 off") { store.toggleKey() }
         step("downstream key on") { store.toggleDownstreamKey() }

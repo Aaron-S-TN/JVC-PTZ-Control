@@ -5,11 +5,12 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>JVC-PTZ-Control</string>
+    <string>Camera Control Desk</string>
     <key>CFBundleName</key>
-    <string>JVC-PTZ-Control</string>
+    <string>Camera Control Desk</string>
     <key>CFBundleExecutable</key>
-    <string>JVCPTZControl</string>
+    <string>CameraControlDesk</string>
+    <!-- From the app's first name, JVC-PTZ-Control. macOS keeps the saved cameras under this, so don't change it. -->
     <key>CFBundleIdentifier</key>
     <string>local.jvc-ptz-control</string>
     <key>CFBundleIconFile</key>
@@ -31,7 +32,7 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>JVC-PTZ-Control connects to the JVC PTZ cameras on your local network to control them and show their video, and to your ATEM switcher.</string>
+    <string>Camera Control Desk connects to the PTZ cameras and the ATEM switcher on your local network to control them and show live video.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_ndi._tcp</string>

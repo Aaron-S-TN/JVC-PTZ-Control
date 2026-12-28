@@ -1,5 +1,6 @@
 # Build output
 build/
+Camera Control Desk.app/
 JVC-PTZ-Control.app/
 
 # macOS and Python clutter

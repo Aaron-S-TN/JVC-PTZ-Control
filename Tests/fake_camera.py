@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pretends to be a JVC PTZ camera on this Mac, for testing JVC-PTZ-Control without one.
+"""Pretends to be a JVC PTZ camera on this Mac, for testing Camera Control Desk without one.
 
 It answers on the same three kinds of connection as the real cameras and prints every
 command it receives. The answers follow JVC's "Standard Command support table V002".

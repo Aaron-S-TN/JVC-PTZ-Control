@@ -2,8 +2,8 @@ import AppKit
 
 /// Lets the keyboard work the controls while the controller window is in front:
 /// arrows for the joystick, + and - for zoom, comma and period for focus, digits for presets,
-/// and M for mouse control. With the switcher's keys showing, Space is CUT and Return is AUTO, as in
-/// Blackmagic's own software.
+/// and M for mouse control. With the switcher's program and preview keys showing, Space is CUT and
+/// Return is AUTO, as in Blackmagic's own software.
 final class KeyboardControl {
     private enum Key: UInt16 {
         case left = 123, right = 124, down = 125, up = 126
@@ -68,7 +68,8 @@ final class KeyboardControl {
                 return true
             }
         }
-        if store.switcher.showsPanel && store.switcher.isConnected && !NSApp.isFullKeyboardAccessEnabled {
+        if store.switcher.showsPanel && store.switcher.config.showsPreview && store.switcher.isConnected
+            && !NSApp.isFullKeyboardAccessEnabled {
             if event.keyCode == KeyboardControl.spaceKey {
                 if !event.isARepeat { store.switcher.cut() }
                 return true

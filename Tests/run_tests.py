@@ -16,7 +16,7 @@ import fake_atem
 import fake_camera
 import fake_video
 
-APP = pathlib.Path(__file__).resolve().parent.parent / "JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl"
+APP = pathlib.Path(__file__).resolve().parent.parent / "Camera Control Desk.app/Contents/MacOS/CameraControlDesk"
 
 EXPECTED = """
 move right 24 1
@@ -99,6 +99,21 @@ next transition picture and key
 next transition key
 next transition picture and key
 next transition picture
+preview 2
+auto
+preview 4
+auto
+preview 3
+auto
+next transition picture and key
+next transition key
+next transition picture
+preview 1
+auto
+program 2
+program 3010
+program 4
+preview 2
 key on
 key off
 downstream key on
@@ -118,6 +133,13 @@ step: preview black: live 3, next 0, cameras - - live - -
 step: program 2: live 2, next 0, cameras - live - - -
 step: preview 4: live 2, next 4, cameras - live - next -
 step: auto: live 4, next 2, cameras - next - live -
+step: straight to 2: live 2, next 4, cameras - live - next -
+step: straight to 4, then 3 during the transition: live 3, next 4, cameras - - live next -
+step: straight to 3, which is already live: live 3, next 4, cameras - - live next -
+step: straight to 1, with the picture left out: live 1, next 3, cameras live - next - -
+step: cut straight to 2: live 2, next 3, cameras - live next - -
+step: cut straight to the still: live 3010, next 3, cameras - - next - -
+step: cut straight to 4: live 4, next 3, cameras - - next live -
 switcher: ATEM SDI Pro ISO, protocol 2.30
 live: Camera 4
 next: Camera 2
@@ -226,7 +248,7 @@ def check_video():
     if library is None:
         print("skipped: video (NDI Tools isn't installed)")
         return True
-    names = ["JVC-PTZ-Control test 1", "JVC-PTZ-Control test 2"]
+    names = ["Camera Control Desk test 1", "Camera Control Desk test 2"]
     sources = [fake_video.FakeVideo(library, name, color) for name, color in zip(names, fake_video.COLORS)]
     result = subprocess.run([APP, "--video"], capture_output=True, text=True, timeout=300)
     for source in sources:

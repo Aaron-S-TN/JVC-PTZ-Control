@@ -2,7 +2,8 @@ import SwiftUI
 import AppKit
 import Combine
 
-let mainWindowTitle = "JVC-PTZ-Control"
+let appName = "Camera Control Desk"
+let mainWindowTitle = appName
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ControllerStore()
@@ -125,6 +126,12 @@ private struct ViewToggles: View {
         Toggle("Switcher", isOn: Binding(get: { switcher.showsPanel }, set: { switcher.setPanel($0) }))
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(!switcher.config.isSetUp)
+        Toggle("Switcher Program and Preview", isOn: Binding(get: { switcher.config.showsPreview }, set: { on in
+            var config = switcher.config
+            config.showsPreview = on
+            switcher.apply(config)
+        }))
+        .disabled(!switcher.showsPanel)
         Divider()
     }
 }

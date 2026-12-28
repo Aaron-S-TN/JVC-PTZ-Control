@@ -1,10 +1,12 @@
-# JVC-PTZ-Control
+# Camera Control Desk
 
-A Mac app that does the job of the JVC RM-LP5G controller for JVC PTZ cameras, over the network. It's written for the KY-PZ200N, and JVC documents the same commands for the KY-PZ400N and KY-PZ510 series. It can also run an ATEM switcher, such as the ATEM SDI Pro ISO, from the same window. It's meant to work alongside a real RM-LP5G: every 2 seconds it asks the selected camera for its current settings, so changes made on the controller show up in the app.
+A Mac app that does the job of the JVC RM-LP5G controller for JVC PTZ cameras, and runs a Blackmagic ATEM switcher, over the network. Versions before 1.2 were called JVC-PTZ-Control.
+
+The camera controls are written for the KY-PZ200N, and JVC documents the same commands for the KY-PZ400N and KY-PZ510 series. The switcher controls are written for the ATEM SDI Pro ISO. The app is meant to work alongside a real RM-LP5G: every 2 seconds it asks the selected camera for its current settings, so changes made on the controller show up in the app.
 
 ## Setting up
 
-1. Open **JVC-PTZ-Control** and click **Camera Setup…**.
+1. Open **Camera Control Desk** and click **Camera Setup…**.
 2. Type each camera's IP address next to CAM1 to CAM5, then click **Save**. A new KY-PZ200N starts at 192.168.0.10. The JVC IP Setup app can show you the addresses of your cameras.
 3. If macOS asks whether the app can find devices on your local network, click **Allow**. If you clicked Don't Allow, turn the app on in System Settings > Privacy & Security > Local Network.
 
@@ -34,18 +36,30 @@ The switcher's keys appear to the right of the joystick. The **SWITCHER** key, u
 
 | Keys | What they do |
 | --- | --- |
-| PROGRAM | What's on air, in red. Clicking another source puts it on air at once. |
-| PREVIEW | What's next, in green |
-| CUT and AUTO | Swap preview and program, at once or with a transition |
-| MIX, DIP, WIPE, DVE and RATE | The transition that AUTO uses, and how many video frames it takes |
-| NEXT TRANSITION: BKGD and KEY 1 | What CUT and AUTO change: the picture, key 1, or both |
-| ON AIR: KEY 1 and DSK 1 | Turn key 1 on or off, and fade the downstream key in or out |
+| 1, 2, 3 and 4 | Put that input straight on air, with no preview step, like the switcher's own keys in Cut Bus mode. The one on air is red. The one on its way is orange. |
+| STILL and BLACK | Put the media player's picture, or black, straight on air |
 | FTB | Fades everything to black, and back |
+| CUT and AUTO | Whether the keys above switch at once, or with a transition. The app starts with AUTO and remembers your choice. It's separate from the CUT and AUTO choice on the switcher itself. |
+| MIX, DIP, WIPE, DVE and RATE | The transition that AUTO uses, and how many video frames it takes |
 | REC and STREAM | Hold for 1 second to start or stop, so that a stray click can't end a recording or a stream |
+
+If you click another key during a transition, the switcher goes there as soon as the transition ends.
 
 The keys show what the switcher says it's doing, so they also follow changes made on the switcher itself or in ATEM Software Control. If the connection is lost, the lights go out until it's back.
 
-**A camera's key and picture get a red outline while it's live, and a green one while it's next.** The screen says LIVE next to the selected camera's name, so you can tell before you move it.
+**A camera's key and picture get a red outline while that camera is live.** The screen also says LIVE next to the selected camera's name, so you can tell before you move it.
+
+### Program and preview
+
+If you'd rather line up the next picture first, choose **Program and preview** next to **Switcher keys** in Camera Setup, or in the View menu. The panel then has these keys instead, and the next camera gets a green outline:
+
+| Keys | What they do |
+| --- | --- |
+| PROGRAM | What's on air, in red. Clicking another source puts it on air at once. |
+| PREVIEW | What's next, in green |
+| CUT and AUTO | Swap preview and program, at once or with a transition |
+| NEXT TRANSITION: BKGD and KEY 1 | What CUT and AUTO change: the picture, key 1, or both |
+| ON AIR: KEY 1 and DSK 1 | Turn key 1 on or off, and fade the downstream key in or out |
 
 The app doesn't set up keys, audio, media, macros or where the stream goes. Use ATEM Software Control for those. Both can be connected at the same time.
 
@@ -82,7 +96,7 @@ The app doesn't set up keys, audio, media, macros or where the stream goes. Use 
 | ⌘1 to ⌘5 | Select a camera |
 | Return and Esc | OK and BACK in the camera menu |
 | M | Start or end mouse control |
-| Space and Return | CUT and AUTO, while the switcher's keys are showing. They're off if macOS Full Keyboard Access is on, because it uses the same keys. While the camera menu is open, Return is OK. |
+| Space and Return | CUT and AUTO, while the program and preview keys are showing. They're off if macOS Full Keyboard Access is on, because it uses the same keys. While the camera menu is open, Return is OK. |
 | ⇧⌘H | Home position |
 | ⇧⌘V | Show or hide the advanced view |
 | ⇧⌘S | Show or hide the switcher's keys |
@@ -103,9 +117,9 @@ You need Apple's Command Line Tools. Xcode isn't needed. If `xcode-select -p` pr
 ./build.sh
 ```
 
-This creates `JVC-PTZ-Control.app` in this folder. It runs on both Apple Silicon and Intel Macs with macOS 13 or later. Drag the app to Applications.
+This creates `Camera Control Desk.app` in this folder. It runs on both Apple Silicon and Intel Macs with macOS 13 or later. Drag the app to Applications.
 
-If this folder is in an iCloud-synced place such as Documents, macOS may add Finder attributes to the copy you install. If `codesign --verify --deep --strict` then complains about the installed app, clear them with `xattr -cr "/Applications/JVC-PTZ-Control.app"`.
+If this folder is in an iCloud-synced place such as Documents, macOS may add Finder attributes to the copy you install. If `codesign --verify --deep --strict` then complains about the installed app, clear them with `xattr -cr "/Applications/Camera Control Desk.app"`.
 
 ## Testing
 
@@ -128,19 +142,19 @@ python3 Tests/fake_camera.py
 To see whether a real camera answers, and what it reports, without changing anything on it:
 
 ```
-"JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --check 192.168.0.10
+"Camera Control Desk.app/Contents/MacOS/CameraControlDesk" --check 192.168.0.10
 ```
 
 To see whether a real switcher answers, and what it's doing, without changing anything on it:
 
 ```
-"JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --switcher 192.168.0.240
+"Camera Control Desk.app/Contents/MacOS/CameraControlDesk" --switcher 192.168.0.240
 ```
 
 To list the NDI sources on the network and see whether pictures arrive from each one:
 
 ```
-"JVC-PTZ-Control.app/Contents/MacOS/JVCPTZControl" --video
+"Camera Control Desk.app/Contents/MacOS/CameraControlDesk" --video
 ```
 
 The app was tried on real cameras in December 2026 and worked. That test didn't go through every control one by one, so if something seems wrong, check these first:

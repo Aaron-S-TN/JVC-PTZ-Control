@@ -106,7 +106,7 @@ final class NDILibrary {
         defer { lock.unlock() }
         let receiver: Instance? = source.name.withCString { name in
             source.address.withCString { address in
-                "JVC-PTZ-Control".withCString { ownName in
+                appName.withCString { ownName in
                     var settings = NDIReceiverSettings(
                         source: NDISourceInfo(name: name, address: source.address.isEmpty ? nil : address),
                         colorFormat: 1,  // UYVY, or BGRA for pictures with transparency

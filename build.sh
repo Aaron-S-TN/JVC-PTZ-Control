@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds "JVC-PTZ-Control.app" in this folder. Needs Apple's Command Line Tools
+# Builds "Camera Control Desk.app" in this folder. Needs Apple's Command Line Tools
 # (install with: xcode-select --install). Xcode itself isn't required.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="JVC-PTZ-Control.app"
-EXE="JVCPTZControl"
+APP="Camera Control Desk.app"
+EXE="CameraControlDesk"
 MIN_MACOS="13.0"
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then

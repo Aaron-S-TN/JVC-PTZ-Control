@@ -104,7 +104,13 @@ struct SetupView: View {
                     }
                 }
             }
-            Text("Leave the address empty if you don't have one. Choose the switcher input each camera is plugged into, and its key here turns red while that camera is live and green while it's next.")
+            Picker("Switcher keys:", selection: $switcher.showsPreview) {
+                Text("Straight to air").tag(false)
+                Text("Program and preview").tag(true)
+            }
+            .pickerStyle(.radioGroup)
+            .horizontalRadioGroupLayout()
+            Text("Leave the address empty if you don't have one. Choose the switcher input each camera is plugged into, and its key here gets a red outline while that camera is live.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

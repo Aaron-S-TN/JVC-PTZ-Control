@@ -158,7 +158,7 @@ final class CameraLink {
 
     private func explain(_ error: NWError, _ connection: NWConnection) -> String {
         if connection.currentPath?.unsatisfiedReason == .localNetworkDenied {
-            return "macOS is blocking the app. Turn on JVC-PTZ-Control in System Settings > Privacy & Security > Local Network."
+            return "macOS is blocking the app. Turn on \(appName) in System Settings > Privacy & Security > Local Network."
         }
         if case .posix(let code) = error, code == .ECONNREFUSED {
             return "Something is at this address, but it refused port \(config.port). Check the port in Camera Setup."
