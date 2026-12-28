@@ -1,0 +1,140 @@
+import SwiftUI
+
+/// Where each CAM key gets its camera. Nothing changes until Save.
+struct SetupView: View {
+    @EnvironmentObject private var store: ControllerStore
+    @EnvironmentObject private var video: VideoStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var channels: [ChannelConfig]
+    @State private var ports: [String]
+    @State private var tenPresets: Bool
+    @State private var firstPreset: Int
+    @State private var problem: String?
+
+    init(channels: [ChannelConfig], tenPresets: Bool, firstPreset: Int) {
+        _channels = State(initialValue: channels)
+        _ports = State(initialValue: channels.map { String($0.port) })
+        _tenPresets = State(initialValue: tenPresets)
+        _firstPreset = State(initialValue: firstPreset)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Camera Setup").font(.title2.bold())
+            Text("Enter each camera's IP address. A new KY-PZ200N starts at 192.168.0.10. The other settings already match JVC's defaults, so change them only if you changed them on the camera.")
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    Text("")
+                    Text("Name (optional)")
+                    Text("IP Address")
+                    Text("Connection")
+                    Text("Port")
+                    Text("VISCA Address")
+                    Text("NDI Video")
+                }
+                .font(.caption)
+                .foregroundColor(.secondary)
+                ForEach(channels.indices, id: \.self) { index in row(index) }
+            }
+            Text(video.isAvailable
+                ? "NDI Video is the picture shown in the advanced view. Automatic uses the video from the camera's IP address."
+                : "To see live video in the advanced view, install NDI Tools on this Mac.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Divider()
+            Picker("Preset keys:", selection: $tenPresets) {
+                Text("5").tag(false)
+                Text("10").tag(true)
+            }
+            .pickerStyle(.radioGroup)
+            .horizontalRadioGroupLayout()
+            Picker("Key 1 is camera preset:", selection: $firstPreset) {
+                Text("1").tag(1)
+                Text("0").tag(0)
+            }
+            .pickerStyle(.radioGroup)
+            .horizontalRadioGroupLayout()
+            Text("If a preset saved on the RM-LP5G comes up under the wrong key here, switch this to 0.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            HStack {
+                if let problem = problem { Text(problem).foregroundColor(.red) }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22)
+        .frame(width: 940)
+    }
+
+    private func row(_ index: Int) -> some View {
+        GridRow {
+            Text("CAM\(index + 1)").bold()
+            TextField("", text: $channels[index].name).frame(width: 130)
+                .accessibilityLabel("CAM\(index + 1) name")
+            TextField("192.168.0.\(10 + index)", text: $channels[index].host).frame(width: 140)
+                .accessibilityLabel("CAM\(index + 1) IP address")
+            Picker("", selection: connection(index)) {
+                ForEach(Transport.allCases) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 130)
+            TextField("", text: $ports[index]).frame(width: 64)
+                .accessibilityLabel("CAM\(index + 1) port")
+            Picker("", selection: $channels[index].address) {
+                ForEach(1...7, id: \.self) { Text("\($0)").tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 60)
+            Picker("", selection: $channels[index].videoName) {
+                Text("Automatic").tag("")
+                ForEach(videoNames(index), id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 210)
+            .accessibilityLabel("CAM\(index + 1) NDI video")
+        }
+        .textFieldStyle(.roundedBorder)
+    }
+
+    /// Everything on the network now, and the current choice even if it's turned off.
+    private func videoNames(_ index: Int) -> [String] {
+        let current = channels[index].videoName
+        let found = video.sources.map(\.name)
+        return current.isEmpty || found.contains(current) ? found : [current] + found
+    }
+
+    /// Each kind of connection has its own usual port, so changing one changes the other.
+    private func connection(_ index: Int) -> Binding<Transport> {
+        Binding(get: { channels[index].transport }, set: { transport in
+            channels[index].transport = transport
+            ports[index] = String(transport.defaultPort)
+        })
+    }
+
+    private func save() {
+        var result = channels
+        for index in result.indices {
+            result[index].name = result[index].name.trimmingCharacters(in: .whitespaces)
+            result[index].host = result[index].host.trimmingCharacters(in: .whitespaces)
+            guard result[index].isSetUp else { continue }
+            guard ChannelConfig.isValidHost(result[index].host) else {
+                problem = "CAM\(index + 1): enter an IP address like 192.168.0.10."
+                return
+            }
+            guard let port = Int(ports[index].trimmingCharacters(in: .whitespaces)), (1...65535).contains(port) else {
+                problem = "CAM\(index + 1): the port must be a number from 1 to 65535."
+                return
+            }
+            result[index].port = port
+        }
+        store.apply(channels: result, tenPresets: tenPresets, firstPreset: firstPreset)
+        dismiss()
+    }
+}

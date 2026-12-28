@@ -1,0 +1,104 @@
+import SwiftUI
+import AppKit
+import Combine
+
+let mainWindowTitle = "JVC-PTZ-Control"
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let store = ControllerStore()
+    private var keyboard: KeyboardControl?
+    private var advancedViewChange: AnyCancellable?
+    private static let sizeKey = "advancedViewSize"
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        keyboard = KeyboardControl(store: store)
+        advancedViewChange = store.$advancedView.sink { [weak self] on in
+            if on { DispatchQueue.main.async { self?.placeAdvancedView() } }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self = self, self.store.advancedView, let window = note.object as? NSWindow,
+                  window.title == mainWindowTitle, !window.styleMask.contains(.fullScreen) else { return }
+            UserDefaults.standard.set(NSStringFromSize(window.frame.size), forKey: AppDelegate.sizeKey)
+        }
+        store.start()
+    }
+
+    /// Gives the window the size that the person last chose for the advanced view, all of it on the screen.
+    private func placeAdvancedView() {
+        guard store.advancedView else { return }
+        // SwiftUI lets the window grow only once it has drawn the advanced view, so wait for that.
+        guard let window = NSApp.windows.first(where: { $0.title == mainWindowTitle }),
+              window.contentMaxSize.height > window.contentMinSize.height else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in self?.placeAdvancedView() }
+            return
+        }
+        guard !window.styleMask.contains(.fullScreen), let area = window.screen?.visibleFrame else { return }
+        let saved = UserDefaults.standard.string(forKey: AppDelegate.sizeKey).map(NSSizeFromString)
+        let wanted = saved ?? NSSize(width: 990, height: 920)
+        let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
+        var frame = window.frame
+        let top = frame.maxY
+        frame.size.width = max(min(wanted.width, area.width), smallest.width)
+        frame.size.height = max(min(wanted.height, area.height), smallest.height)
+        // Keep the top edge where it is, unless that puts part of the window off the screen.
+        frame.origin.x = max(min(frame.minX, area.maxX - frame.width), area.minX)
+        frame.origin.y = min(max(top - frame.height, area.minY), area.maxY - frame.height)
+        window.setFrame(frame, display: true)
+    }
+
+    /// Never leave a camera moving when the person switches to another app.
+    func applicationDidResignActive(_ notification: Notification) {
+        store.releaseControls()
+        keyboard?.releaseKeys()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        store.releaseControls()
+        // Leave time for the stop messages to go out.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+}
+
+struct PTZControlApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        Window(mainWindowTitle, id: "main") {
+            ControllerView()
+                .environmentObject(delegate.store)
+                .environmentObject(delegate.store.video)
+        }
+        .windowResizability(.contentSize)
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .appSettings) {
+                Button("Camera Setup\u{2026}") { delegate.store.showingSetup = true }
+                    .keyboardShortcut(",")
+            }
+            CommandMenu("Camera") {
+                ForEach(0..<ControllerStore.channelCount, id: \.self) { index in
+                    Button("Select CAM\(index + 1)") { delegate.store.select(index) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                Divider()
+                Button("Go to Home Position") { delegate.store.goHome() }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+            }
+            CommandGroup(before: .toolbar) { AdvancedViewToggle(store: delegate.store) }
+        }
+    }
+}
+
+/// In the View menu. It's a view of its own so that its checkmark keeps up.
+private struct AdvancedViewToggle: View {
+    @ObservedObject var store: ControllerStore
+
+    var body: some View {
+        Toggle("Advanced View", isOn: Binding(get: { store.advancedView }, set: { store.setAdvancedView($0) }))
+            .keyboardShortcut("v", modifiers: [.command, .shift])
+        Divider()
+    }
+}
